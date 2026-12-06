@@ -1,10 +1,27 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
----
+## v1.3.0 — 2026-12-06
 
-## [1.2.1] - 2025-06-28
+### Security
+- API key, fallback-AP password and web UI login come from `secrets.yaml`; the web UI uses digest authentication.
+- OTA uses encryption with the API key (ESPHome 2026.9+). See README for the two-step migration.
+
+### Changed (shared layout for all jcamm3 ESPHome projects)
+- `cooler.yaml` moved from `.esphome/` to the repository root.
+- Fonts come from Google Fonts at compile time (Arimo replaces Arial), so no font files are needed.
+- Diagnostics are one identical **📊 System** block: Status, Restart, Uptime, Uptime (formatted), WiFi Signal, Internal Temperature, IP Address, Connected SSID, ESPHome Version.
+- File header, section names and web UI groups follow the shared layout; `secrets.example.yaml` lists the secrets.
+
+### Home Assistant entity changes
+- **Restart** is now a button. The old restart switch shows as unavailable and can be deleted.
+- **WiFi Signal** is new.
+
+### Removed
+- Unused fonts (Open Sans, Silkscreen, extra Roboto/Arial sizes).
+
+## v1.2.1 — 2025-06-28
 
 ### Fixed
 - Freeze Recovery script was never triggered — added `freeze_recovery_script.execute()` call to the main 5s control loop when fins ≤ 32 °F and recovery is not already active.
@@ -16,23 +33,17 @@ All notable changes to this project will be documented in this file.
 ### Documentation
 - Added AC Sensor Bias Resistors to hardware table and dedicated notes section: 2× 10Ω 5W ceramic cement resistors wired in parallel (5Ω / 5W combined), powered by 5V DC, switched by the Heater (AC) Relay, wrapped around the AC unit's internal temperature sensor to prevent false low-temperature shutdowns.
 
----
-
-## [1.2.0] - 2025-06-18
+## v1.2.0 — 2025-06-18
 
 ### Changed
 - Bumped version to 1.2.0 in file header.
 
----
-
-## [1.1.2] - 2025-06-27
+## v1.1.2 — 2025-06-27
 
 ### Fixed
 - Manual Deadband now forcibly disables heater and fans when active, regardless of temperature logic state.
 
----
-
-## [1.1.1] - 2025-06-22
+## v1.1.1 — 2025-06-22
 
 ### Added
 - `manual_deadband_state` global variable and `Enable Deadband (Manual)` template switch.
@@ -42,9 +53,7 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - OLED page 2 "Currently Running" now surfaces MANUAL DB as the highest-priority status.
 
----
-
-## [1.1.0] - 2025-06-18
+## v1.1.0 — 2025-06-18
 
 ### Added
 - Freeze Recovery script: pauses cooling when fins ≤ 32 °F, waits until fins warm above `32 + safety_margin` before resuming.
@@ -67,9 +76,7 @@ All notable changes to this project will be documented in this file.
 - NTP timezone set to `America/New_York`.
 - Heater and fan relays configured with `interlock` to prevent simultaneous activation.
 
----
-
-## [1.0.0] - 2025-06-09
+## v1.0.0 — 2025-06-09
 
 ### Added
 - Initial release for Smart Cooler.
