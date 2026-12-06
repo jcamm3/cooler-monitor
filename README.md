@@ -104,11 +104,7 @@ The main interval (5 s) evaluates these conditions in order:
 ## Getting Started
 
 1. Clone this repo and open `cooler.yaml` in your ESPHome environment.
-2. Create a `secrets.yaml` with your Wi-Fi credentials:
-   ```yaml
-   wifi_ssid: "YourSSID"
-   wifi_password: "YourPassword"
-   ```
+2. Add the keys listed under [Secrets](#secrets) to your `secrets.yaml`.
 3. Place the required font files in a `fonts/` subdirectory:
    - `arial.ttf`
    - `OpenSans-Regular.ttf`
@@ -117,8 +113,30 @@ The main interval (5 s) evaluates these conditions in order:
    - *(Roboto is fetched via `gfonts://`)*
 4. Flash the ESP32-C3-DevKitM-1 via ESPHome.
 5. If Wi-Fi fails, connect to the fallback AP **"Cooler Fallback Hotspot"** and configure.
-6. Access the web UI at `http://<device-ip>` (credentials: `REMOVED` / `REMOVED`).
+6. Access the web UI at `http://<device-ip>` (login: `web_user` / `web_pass` from `secrets.yaml`).
 7. Add the device to Home Assistant via the ESPHome integration.
+
+---
+
+## Secrets
+
+Add these to your ESPHome `secrets.yaml` (nothing sensitive lives in this repo):
+
+```yaml
+wifi_ssid: "YourSSID"
+wifi_password: "YourWiFiPassword"
+api_encryption_key: "base64 key from https://esphome.io/components/api/"   # also used for OTA
+wifi_ap_password: "fallback-hotspot-password"
+web_user: "admin"
+web_pass: "web-ui-password"
+cooler_ota_password: "current-ota-password"      # first migration install only
+```
+
+**Moving an existing device to OTA encryption (ESPHome 2026.9+):** the first
+install as shipped still answers the old firmware's OTA password. After it
+succeeds, delete `allow_plaintext_upload` (and `password`, if present) from the
+`ota:` block and install once more. Home Assistant will then ask for the new
+API key.
 
 ---
 
