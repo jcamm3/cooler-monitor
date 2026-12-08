@@ -2,7 +2,7 @@
 
 Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Three DS18B20 probes (room, fins, outside) drive the control logic, with freeze recovery, a manual deadband, an OLED status display and an RGB status LED.
 
-**Version 1.3.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer
+**Version 1.3.1** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ## Features
 
@@ -43,11 +43,11 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 
 ## Getting Started
 
-1. Copy `cooler.yaml` into your ESPHome config folder (`/config/esphome/` on Home Assistant). Fonts are downloaded from Google Fonts when it compiles, so nothing else is needed.
-2. Add the keys from [`secrets.example.yaml`](secrets.example.yaml) to your `secrets.yaml`.
+1. Copy `cooler-monitor.yaml` into your ESPHome config folder (`/config/esphome/` on Home Assistant), and the shared files from [esphome-common](https://github.com/jcamm3/esphome-common) into its `common/` folder (once per Home Assistant). Fonts are downloaded from Google Fonts when it compiles.
+2. Add the keys from [`secrets.example.yaml`](secrets.example.yaml) to that Home Assistant's `secrets.yaml`.
 3. Install from the ESPHome dashboard (USB the first time, then over the air).
 4. Open `http://<device-ip>` (digest login with `web_user` / `web_pass`) or adopt the device in Home Assistant. If Wi-Fi fails, the device starts a fallback hotspot named **Cooler Fallback Hotspot**.
-5. Update the DS18B20 addresses in `cooler.yaml` to match your sensors (see **Sensor Addresses**).
+5. Update the DS18B20 addresses in `cooler-monitor.yaml` to match your sensors (see **Sensor Addresses**).
 
 **Moving an existing device to OTA encryption.** Updates are encrypted with the API key. A device still running older firmware needs one install as shipped (`allow_plaintext_upload: true`, plus its current OTA password). After it succeeds, delete `allow_plaintext_upload` and `password` from the `ota:` block and install again. Home Assistant asks for the new API key after the first install.
 
@@ -99,13 +99,22 @@ The two 10Ω 5W ceramic cement resistors are wired in parallel (5Ω combined) an
 
 ## Sensor Addresses (DS18B20)
 
-Update these in `cooler.yaml` to match your physical sensors:
+Update these in `cooler-monitor.yaml` to match your physical sensors:
 
 | Sensor | 1-Wire Address |
 |---|---|
 | Room | `0x690417a1115aff28` |
 | Fins | `0x990417a10ca3ff28` |
 | Outside | `0x0e0417a116ffff28` |
+
+## Moving to another Home Assistant
+
+the new Home Assistant uses a different `api_encryption_key` from the old Home Assistant's, and the device only accepts an update sent with the key it already has. For the one install that moves it:
+
+1. Copy `cooler-monitor.yaml` to the new Home Assistant's ESPHome folder and add the old Home Assistant's key to the new Home Assistant's `secrets.yaml` as `old_api_key`.
+2. In the `ota:` block, add `old_key: !secret old_api_key` under `encryption:`.
+3. Install from the new Home Assistant's ESPHome dashboard, then adopt the device in the new Home Assistant (it asks for the new Home Assistant's key).
+4. Delete the `old_key` line and the `old_api_key` secret, and remove the device from the old Home Assistant.
 
 ## License
 

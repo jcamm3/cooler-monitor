@@ -2,6 +2,12 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v1.3.1 — 2026-12-08
+
+### Changed
+- File renamed to `cooler-monitor.yaml`, and the device name set to `cooler-monitor` / "Cooler Monitor", to match Home Assistant. The repo, the device and the file now share one name.
+- Web UI settings come from `common/web_ui.yaml` and the diagnostics from `common/system.yaml` ([esphome-common](https://github.com/jcamm3/esphome-common)) instead of a copy inside this file. Same entities as before, plus a **Safe Mode** button.
+
 ## v1.3.0 — 2026-12-06
 
 ### Security
