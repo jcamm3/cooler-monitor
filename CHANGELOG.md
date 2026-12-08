@@ -2,6 +2,11 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v1.3.3 — 2026-12-08
+
+### Changed
+- Secrets use the names the ESPHome dashboard writes: `cooler_monitor__encryption_key` and `cooler_monitor__ota_password`.
+
 ## v1.3.2 — 2026-12-08
 
 ### Changed
