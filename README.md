@@ -2,7 +2,7 @@
 
 Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Three DS18B20 probes (room, fins, outside) drive the control logic, with freeze recovery, a manual deadband, an OLED status display and an RGB status LED.
 
-**Version 1.3.3** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
+**Version 1.3.4** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ## Features
 
@@ -48,8 +48,6 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 3. Install from the ESPHome dashboard (USB the first time, then over the air).
 4. Open `http://<device-ip>` (digest login with `web_user` / `web_pass`) or adopt the device in Home Assistant. If Wi-Fi fails, the device starts a fallback hotspot named **Cooler Fallback Hotspot**.
 5. Update the DS18B20 addresses in `cooler-monitor.yaml` to match your sensors (see **Sensor Addresses**).
-
-**Moving an existing device to OTA encryption.** Updates are encrypted with the device's API key. A device still running older firmware needs one install as shipped (`allow_plaintext_upload: true`, plus its current OTA password). After it succeeds, delete `allow_plaintext_upload` and `password` from the `ota:` block and install again. If `cooler_monitor__encryption_key` holds a new key (not the one the device runs now), Home Assistant asks for it after the first install.
 
 ## Control Logic
 
@@ -111,7 +109,7 @@ Update these in `cooler-monitor.yaml` to match your physical sensors:
 
 The device keeps its own API key, so the move needs no re-keying:
 
-1. Copy `cooler-monitor.yaml` to the new Home Assistant's ESPHome folder, and copy the `cooler_monitor__encryption_key` line (and `cooler_monitor__ota_password`, if the second install hasn't happened yet) from the old Home Assistant's `secrets.yaml` to the new Home Assistant's.
+1. Copy `cooler-monitor.yaml` to the new Home Assistant's ESPHome folder, and copy the `cooler_monitor__encryption_key` line from the old Home Assistant's `secrets.yaml` to the new Home Assistant's.
 2. Install from the new Home Assistant's ESPHome dashboard and adopt the device in the new Home Assistant, using the same key.
 3. Remove the device from the old Home Assistant and ESPHome dashboard.
 

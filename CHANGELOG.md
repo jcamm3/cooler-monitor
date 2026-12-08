@@ -2,6 +2,12 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v1.3.4 — 2026-12-08
+
+### Changed
+- OTA migration finished: updates are encrypted with the device's API key; the temporary `password` / `allow_plaintext_upload` lines and their secret are removed.
+- Browser upload enabled (`ota: platform: web_server`), protected by the web login.
+
 ## v1.3.3 — 2026-12-08
 
 ### Changed
