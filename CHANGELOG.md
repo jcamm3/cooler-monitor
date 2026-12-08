@@ -2,6 +2,12 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v1.3.2 — 2026-12-08
+
+### Changed
+- The API key comes from this device's own secret, `cooler_monitor_api_key`, instead of the shared `api_encryption_key`. OTA updates are encrypted with the same key.
+- The OTA password secret is renamed `cooler_monitor_ota_password` (was `cooler_ota_password`), so every secret starts with the device name.
+
 ## v1.3.1 — 2026-12-08
 
 ### Changed

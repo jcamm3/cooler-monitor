@@ -1,7 +1,7 @@
 #**************************************************************
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C3 (ESP32-C3-DevKitM-1)
-#  Version:           1.3.1
+#  Version:           1.3.2
 #  Author:            John Camm
 #  Last Updated:      2026-12-08
 #**************************************************************
@@ -51,7 +51,7 @@ esphome:
   comment: Cooler Controller
   project:
     name: "jcamm3.cooler-monitor"
-    version: "1.3.1"
+    version: "1.3.2"
   on_boot:
     priority: -100
     then:
@@ -76,15 +76,15 @@ logger:
 # === Home Assistant API and OTA ===
 api:
   encryption:
-    key: !secret api_encryption_key
+    key: !secret cooler_monitor_api_key
 
 ota:
   - platform: esphome
-    # OTA encryption reuses the api key (ESPHome 2026.9+). Two-step migration:
+    # OTA encryption reuses this device's api key (ESPHome 2026.9+). Two-step migration:
     #   1st flash: as is (the running firmware still takes a plaintext upload).
     #   2nd flash: delete the allow_plaintext_upload line and the password line;
     #   ESPHome prints a reminder once the device has accepted the key.
-    password: !secret cooler_ota_password
+    password: !secret cooler_monitor_ota_password
     encryption:
       allow_plaintext_upload: true
 #  - platform: web_server
