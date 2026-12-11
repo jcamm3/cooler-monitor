@@ -51,7 +51,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "1.3.8"
+    version: "1.4.0"
   on_boot:
     priority: -100
     then:
@@ -98,21 +98,9 @@ packages:
   system: !include common/system.yaml
 
 # === Web Server ===
+# Web page groups: the core groups from common/system.yaml.
 web_server:
   log: true
-  sorting_groups:
-    - id: relay_values
-      name: "Relays"
-      sorting_weight: -25
-    - id: environment_values
-      name: "Environment"
-      sorting_weight: -20
-    - id: config_settings
-      name: "Settings"
-      sorting_weight: 40
-    - id: state_settings
-      name: "Status"
-      sorting_weight: -10
 
 # === Time ===
 time:
@@ -168,7 +156,7 @@ number:
     initial_value: 34
     restore_value: true
     web_server:
-      sorting_group_id: config_settings
+      sorting_group_id: common_settings
   - platform: template
     name: "Hysteresis Range" # Range for temperature hysteresis.
     id: hysteresis_range
@@ -181,7 +169,7 @@ number:
     initial_value: 0.5
     restore_value: true
     web_server:
-      sorting_group_id: config_settings
+      sorting_group_id: common_settings
   - platform: template
     name: "Freeze Recovery Margin" # Range for freezing temperature value addition.
     id: safety_margin
@@ -194,7 +182,7 @@ number:
     initial_value: 4
     restore_value: true
     web_server:
-      sorting_group_id: config_settings
+      sorting_group_id: common_settings
 
 # === 1-Wire Sensors ===
 one_wire:
@@ -329,7 +317,7 @@ binary_sensor:
         return false;
       }
     web_server:
-      sorting_group_id: state_settings
+      sorting_group_id: common_measurements
   - platform: template
     name: "FAN State"
     id: fan_state_value
@@ -341,7 +329,7 @@ binary_sensor:
         return false;
       }
     web_server:
-      sorting_group_id: state_settings
+      sorting_group_id: common_measurements
   - platform: template
     name: "DEADBAND State"
     id: deadband_state_value
@@ -353,7 +341,7 @@ binary_sensor:
         return false;
       }
     web_server:
-      sorting_group_id: state_settings
+      sorting_group_id: common_measurements
   - platform: template
     name: "Freeze Recovery"
     id: freeze_recovery_value
@@ -365,7 +353,7 @@ binary_sensor:
         return false;
       }
     web_server:
-      sorting_group_id: state_settings
+      sorting_group_id: common_measurements
   - platform: template
     name: "Power State"
     id: power_state_value
@@ -378,14 +366,14 @@ binary_sensor:
         return false;
       }
     web_server:
-      sorting_group_id: state_settings
+      sorting_group_id: common_measurements
   - platform: template
     name: "Manual Deadband"
     id: manual_deadband_value
     icon: "mdi:earth"
     lambda: "return id(manual_deadband_state);"
     web_server:
-      sorting_group_id: state_settings
+      sorting_group_id: common_measurements
 
 # === Sensors ===
 sensor:
@@ -414,7 +402,8 @@ sensor:
           - delay: 30s
           - logger.log: "Retrying sensor..."
     web_server:
-      sorting_group_id: environment_values
+      sorting_group_id: common_measurements
+      sorting_weight: 1
   - platform: dallas_temp
     address: 0x990417a10ca3ff28 # FINS_SENSOR
     one_wire_id: dallas_1
@@ -440,7 +429,8 @@ sensor:
           - delay: 30s
           - logger.log: "Retrying sensor..."
     web_server:
-      sorting_group_id: environment_values
+      sorting_group_id: common_measurements
+      sorting_weight: 2
   - platform: dallas_temp
     address: 0x0e0417a116ffff28 # EXT_SENSOR
     one_wire_id: dallas_1
@@ -466,7 +456,8 @@ sensor:
           - delay: 30s
           - logger.log: "Retrying sensor..."
     web_server:
-      sorting_group_id: environment_values
+      sorting_group_id: common_measurements
+      sorting_weight: 3
 
 # == Other Sensors ==
   - platform: template
@@ -484,7 +475,7 @@ sensor:
     unit_of_measurement: "°F"
     accuracy_decimals: 0
     web_server:
-      sorting_group_id: state_settings
+      sorting_group_id: common_diagnostics
   - platform: template
     name: "Hysteresis"
     id: hysteresis_range_value
@@ -500,7 +491,7 @@ sensor:
     unit_of_measurement: "°F"
     accuracy_decimals: 1
     web_server:
-      sorting_group_id: state_settings
+      sorting_group_id: common_diagnostics
   - platform: template
     name: "Freeze Recovery Temp"
     id: recovery_temp
@@ -516,7 +507,7 @@ sensor:
     unit_of_measurement: "°F"
     accuracy_decimals: 0
     web_server:
-      sorting_group_id: state_settings
+      sorting_group_id: common_diagnostics
 
 # === Switches ===
 switch:
@@ -532,7 +523,7 @@ switch:
     on_turn_off:
       - logger.log: "Heater (AC) Turned Off!"
     web_server:
-      sorting_group_id: relay_values
+      sorting_group_id: common_controls
   - platform: gpio
     pin: GPIO05
     id: ext_fans
@@ -545,7 +536,7 @@ switch:
     on_turn_off:
       - logger.log: "Outside Fans Turned Off!"
     web_server:
-      sorting_group_id: relay_values
+      sorting_group_id: common_controls
   - platform: template
     name: "OLED Display"
     web_server:
@@ -594,7 +585,7 @@ switch:
           id(manual_deadband_state) = false;
           id(deadband_state) = false;
     web_server:
-      sorting_group_id: config_settings
+      sorting_group_id: common_controls
 
 # === Scripts ===
 script:
@@ -638,7 +629,7 @@ text_sensor:
       }
     update_interval: 5s
     web_server:
-      sorting_group_id: state_settings
+      sorting_group_id: common_measurements
   - platform: template
     name: " Room Status"
     id: pressure_status
@@ -671,7 +662,7 @@ text_sensor:
       }
     update_interval: 5s
     web_server:
-      sorting_group_id: environment_values
+      sorting_group_id: common_measurements
 
 # === OLED Display ===
 font:
