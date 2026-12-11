@@ -2,6 +2,11 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v1.3.8 — 2026-12-11
+
+### Changed
+- Web page groups follow the esphome-common layout (v1.5.0): device groups, then Settings, Device, System. Power Switch, OLED Display and Onboard LED are in the shared **Device** group (OLED Display and Onboard LED had no group, so they showed in a second Settings card).
+
 ## v1.3.7 — 2026-12-11
 
 ### Changed

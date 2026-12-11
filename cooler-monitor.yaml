@@ -51,7 +51,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "1.3.7"
+    version: "1.3.8"
   on_boot:
     priority: -100
     then:
@@ -219,6 +219,8 @@ light:
     num_leds: 1
     restore_mode: ALWAYS_ON
     name: "Onboard LED"
+    web_server:
+      sorting_group_id: common_device
     id: onboard_led
     icon: "mdi:led-strip"
 #  - platform: neopixelbus
@@ -546,6 +548,8 @@ switch:
       sorting_group_id: relay_values
   - platform: template
     name: "OLED Display"
+    web_server:
+      sorting_group_id: common_device
     id: oled_display_sw
     icon: mdi:monitor
     optimistic: True
@@ -575,7 +579,7 @@ switch:
           effect: "Solid Red"
       - switch.turn_off: oled_display_sw
     web_server:
-      sorting_group_id: config_settings
+      sorting_group_id: common_device
   - platform: template
     name: "Enable Deadband (Manual)"
     id: deadband_enabled
