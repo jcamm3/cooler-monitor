@@ -2,6 +2,21 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.0.0 — 2026-12-11
+
+### Changed
+- New hardware: Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO (was ESP32-C3-DevKitM-1). ESP-IDF framework; the RF switch is set for the built-in antenna at boot.
+- Pins: 1-Wire on D0 (GPIO0, Grove A0/D0), Heater (AC) relay on D6 (GPIO16), External Fans relay on D7 (GPIO17), OLED on the expansion board's I2C (GPIO22/23).
+- Status LED is the XIAO's single-colour LED (GPIO15): on while running, blinking when the Power Switch is off. The RGB colour effects are gone.
+
+### Added
+- PCF8563 RTC on the expansion board: sets the clock at boot and is updated on every SNTP sync, so the time is right without Wi-Fi.
+- Buzzer alerts: freeze recovery starting, a temperature probe with no reading. **Alert Sounds** switch (on by default) and **Test Alert Sound** button, both under Device.
+- **Board Button**: short press wakes the display and shows the next page; hold 3 s to toggle the Power Switch.
+
+### Upgrading
+- Flash over USB and adopt as a new device in Home Assistant, then remove the old Cooler Monitor device.
+
 ## v1.4.0 — 2026-12-11
 
 ### Changed

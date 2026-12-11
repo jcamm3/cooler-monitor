@@ -1,23 +1,26 @@
 #**************************************************************
 #  Project:           Cooler Monitor
-#  Device/Board:      ESP32-C3 (ESP32-C3-DevKitM-1)
-#  Version:           1.3.4
+#  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
+#                     Seeed Studio Expansion Board Base for XIAO
+#  Version:           2.0.0
 #  Author:            John Camm
-#  Last Updated:      2026-12-08
+#  Last Updated:      2026-12-11
 #**************************************************************
 #  DESCRIPTION
 #    Controls temperature in a cold storage room using a heater
 #    and external fans. Monitors Dallas 1-Wire temperature sensors
-#    and includes OLED display with real-time status. Features
-#    runtime-settable target, margin, and hysteresis. Visual status
-#    indication via onboard RGB LED (green/blue/red flashing).
+#    and shows real-time status on the expansion board's OLED.
+#    Runtime-settable target, margin, and hysteresis. The XIAO's
+#    LED is on while running and blinks when switched off; the
+#    expansion board's buzzer sounds alerts, its button wakes the
+#    display and toggles power, and its RTC keeps time offline.
 #**************************************************************
 #  DEVICE SPECIFICATIONS
 #
-#  - Board: ESP32-C3-DevKitM-1
+#  - Board: Seeed Studio XIAO ESP32-C6 (built-in antenna)
+#  - Expansion Board Base for XIAO: SSD1306 128x64 OLED (I2C 0x3C),
+#    PCF8563 RTC (I2C 0x51), passive buzzer, user button
 #  - Temperature Sensors: DS18B20 1-Wire (Room, Fins, Outside)
-#  - OLED Display: SSD1306 128x64 I2C
-#  - Onboard Neopixel LED for status indication
 #  - GPIO Relays: Heater (AC) and Outside Fans
 #
 #**************************************************************
@@ -31,14 +34,18 @@
 #  - Uptime and Wi-Fi diagnostic sensors
 #
 #**************************************************************
-#  GPIO PIN ASSIGNMENTS
+#  GPIO PIN ASSIGNMENTS (XIAO pin / GPIO)
 #
-#  - GPIO04: Heater (AC) Relay Output
-#  - GPIO05: Outside Fans Relay Output
-#  - GPIO07: I2C SCL (OLED Display)
-#  - GPIO09: I2C SDA (OLED Display)
-#  - GPIO08: Neopixel (Onboard LED)
-#  - GPIO10: 1-Wire Bus (DS18B20 Temperature Sensors)
+#  - D0  / GPIO0:  1-Wire Bus (DS18B20), Grove A0/D0 port, 4.7k pull-up
+#  - D1  / GPIO1:  User button (expansion board)
+#  - D3  / GPIO21: Passive buzzer (expansion board, A3)
+#  - D4  / GPIO22: I2C SDA (OLED, RTC)
+#  - D5  / GPIO23: I2C SCL (OLED, RTC)
+#  - D6  / GPIO16: Heater (AC) Relay Output, Grove UART port
+#  - D7  / GPIO17: Outside Fans Relay Output, Grove UART port
+#  -       GPIO15: XIAO user LED (active low)
+#  -       GPIO3:  RF switch power (low = on)
+#  -       GPIO14: Antenna select (low = built-in)
 #
 #**************************************************************
 #  CHANGELOG: see CHANGELOG.md
@@ -51,23 +58,42 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "1.4.0"
+    version: "2.0.0"
+  platformio_options:
+    board_upload.maximum_size: 4194304
   on_boot:
-    priority: -100
-    then:
-      - if:
-          condition:
-            lambda: "return isnan(id(room_temp).state);"
-          then:
-            - switch.turn_off: heater
-            - switch.turn_off: ext_fans
-            - logger.log: "Sensor read failure on boot. Relays disabled."
+    - priority: 250
+      then:
+        # XIAO ESP32-C6 RF switch: power it (GPIO3 low) and select the
+        # built-in antenna (GPIO14 low).
+        - lambda: |-
+            gpio_reset_pin(GPIO_NUM_3);
+            gpio_set_direction(GPIO_NUM_3, GPIO_MODE_OUTPUT);
+            gpio_set_level(GPIO_NUM_3, 0);
+            gpio_reset_pin(GPIO_NUM_14);
+            gpio_set_direction(GPIO_NUM_14, GPIO_MODE_OUTPUT);
+            gpio_set_level(GPIO_NUM_14, 0);
+    - priority: 600
+      then:
+        # Set the clock from the RTC before Wi-Fi and SNTP are up.
+        - pcf8563.read_time: rtc_time
+    - priority: -100
+      then:
+        - if:
+            condition:
+              lambda: "return isnan(id(room_temp).state);"
+            then:
+              - switch.turn_off: heater
+              - switch.turn_off: ext_fans
+              - logger.log: "Sensor read failure on boot. Relays disabled."
 
 # === Hardware Details ===
 esp32:
-  board: esp32-c3-devkitm-1
+  board: esp32-c6-devkitc-1
+  variant: esp32c6
+  flash_size: 4MB
   framework:
-    type: arduino
+    type: esp-idf
 
 # === Logging ===
 logger:
@@ -111,6 +137,17 @@ time:
       - 0.pool.ntp.org
       - 1.pool.ntp.org
       - 2.pool.ntp.org
+    on_time_sync:
+      # Keep the RTC right whenever SNTP syncs.
+      - pcf8563.write_time: rtc_time
+  # Expansion board RTC: sets the clock at boot, so the display and the
+  # logic have the time even without Wi-Fi.
+  - platform: pcf8563
+    id: rtc_time
+    address: 0x51
+    i2c_id: bus_a
+    timezone: America/New_York
+    update_interval: never
 
 # === Global Variables ===
 globals:
@@ -141,6 +178,9 @@ globals:
   - id: margin # Safety margin to prevent fins from freezing.
     type: float
     initial_value: '4.0'
+  - id: probe_fault_alerted # A probe fault beep has sounded (reset when all probes read again).
+    type: bool
+    initial_value: 'false'
 
 # === Number Controls ===
 number:
@@ -187,122 +227,54 @@ number:
 # === 1-Wire Sensors ===
 one_wire:
   - platform: gpio
-    pin: GPIO10
+    pin: GPIO0          # D0, Grove A0/D0 port (4.7k pull-up to 3.3V)
     id: dallas_1
 
 # === i2c Sensors ===
 i2c:
-  sda: 9
-  scl: 7
+  sda: GPIO22   # D4 (expansion board OLED and RTC)
+  scl: GPIO23   # D5
   scan: false
   id: bus_a
   frequency: 400kHz
 
+# === LED and Buzzer Outputs ===
+output:
+  - platform: gpio
+    id: onboard_led_out
+    pin:
+      number: GPIO15
+      inverted: true                 # XIAO user LED is active low
+      ignore_strapping_warning: true
+  - platform: ledc
+    id: buzzer_pwm
+    pin: GPIO21                      # D3 / A3, expansion board buzzer
+
+rtttl:
+  id: buzzer_rtttl
+  output: buzzer_pwm
+  gain: 60%
+
 # === LED Control ===
+# The XIAO's LED is single-colour: on while running, blinking when the
+# Power Switch is off.
 light:
-  - platform: esp32_rmt_led_strip
-    channel_colors: GRB
-    chipset: WS2811
-    pin: 8
-    num_leds: 1
-    restore_mode: ALWAYS_ON
+  - platform: binary
     name: "Onboard LED"
+    id: onboard_led
+    output: onboard_led_out
+    icon: "mdi:led-on"
+    restore_mode: ALWAYS_ON
+    effects:
+      - strobe:
+          name: "Blink"
+          colors:
+            - state: true
+              duration: 500ms
+            - state: false
+              duration: 500ms
     web_server:
       sorting_group_id: common_device
-    id: onboard_led
-    icon: "mdi:led-strip"
-#  - platform: neopixelbus
-#    type: GRB
-#    variant: WS2811
-#    pin: GPIO08
-#    name: "Onboard LED"
-#    id: onboard_led
-#    icon: "mdi:led-strip"
-#    num_leds: 1
-#    restore_mode: ALWAYS_ON
-    on_turn_on:
-      then:
-        - light.control:
-            brightness: 25%
-            id: onboard_led
-            effect: Solid Green
-    effects:
-      - addressable_color_wipe:
-          name: "Solid Red"
-          colors:
-            - red: 100%
-              green: 0%
-              blue: 0%
-              num_leds: 1
-          reverse: false
-      - addressable_color_wipe:
-          name: "Solid Green"
-          colors:
-            - red: 0%
-              green: 100%
-              blue: 0%
-              num_leds: 1
-          reverse: false
-      - addressable_color_wipe:
-          name: "Solid Blue"
-          colors:
-            - red: 0%
-              green: 0%
-              blue: 100%
-              num_leds: 1
-          reverse: false
-      - addressable_color_wipe:
-          name: "Solid White"
-          colors:
-            - red: 100%
-              green: 100%
-              blue: 100%
-              num_leds: 1
-          reverse: false
-      - strobe:
-          name: "Blink Blue"
-          colors:
-            - state: True
-              red: 0%
-              green: 0%
-              blue: 100%
-              duration: 500ms
-            - state: False
-              duration: 500ms
-      - strobe:
-          name: "Blink Green"
-          colors:
-            - state: True
-              red: 0%
-              green: 100%
-              blue: 0%
-              duration: 500ms
-            - state: False
-              duration: 500ms
-      - strobe:
-          name: "Blink Red"
-          colors:
-            - state: True
-              red: 100%
-              green: 0%
-              blue: 0%
-              duration: 500ms
-            - state: False
-              duration: 500ms
-      - strobe:
-          name: "Blink White"
-          colors:
-            - state: True
-              red: 100%
-              green: 100%
-              blue: 100%
-              duration: 500ms
-            - state: False
-              duration: 500ms
-      - addressable_rainbow:
-          name: "Rainbow Effect"
-          speed: 10
-          width: 50
 
 # === Binary Sensors ===
 binary_sensor:
@@ -374,6 +346,39 @@ binary_sensor:
     lambda: "return id(manual_deadband_state);"
     web_server:
       sorting_group_id: common_measurements
+  # Expansion board user button (D1): short press wakes the display and
+  # shows the next page; hold 3 s to toggle the Power Switch.
+  - platform: gpio
+    name: "Board Button"
+    id: board_button
+    icon: "mdi:gesture-tap-button"
+    pin:
+      number: GPIO1
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+    on_click:
+      - min_length: 20ms
+        max_length: 1s
+        then:
+          - switch.turn_on: oled_display_sw
+          - display.page.show_next: oled_display
+          - component.update: oled_display
+      - min_length: 3s
+        max_length: 10s
+        then:
+          - switch.toggle: power_switch
+          - if:
+              condition:
+                switch.is_on: alert_sounds
+              then:
+                - rtttl.play: "click:d=16,o=6,b=200:c"
+    web_server:
+      sorting_group_id: common_device
 
 # === Sensors ===
 sensor:
@@ -557,18 +562,25 @@ switch:
     restore_mode: RESTORE_DEFAULT_OFF
     turn_on_action:
       - logger.log: "Power Turned On!"
-      - light.turn_on: 
+      - light.turn_on:
           id: onboard_led
-          brightness: 25%
-          effect: "Solid Green"
+          effect: "None"
       - switch.turn_on: oled_display_sw
     turn_off_action:
       - logger.log: "Power Turned Off!"
       - light.turn_on:
           id: onboard_led
-          brightness: 25%
-          effect: "Solid Red"
+          effect: "Blink"
       - switch.turn_off: oled_display_sw
+    web_server:
+      sorting_group_id: common_device
+  - platform: template
+    name: "Alert Sounds"
+    id: alert_sounds
+    icon: "mdi:volume-high"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
     web_server:
       sorting_group_id: common_device
   - platform: template
@@ -587,6 +599,17 @@ switch:
     web_server:
       sorting_group_id: common_controls
 
+# === Buttons ===
+button:
+  - platform: template
+    name: "Test Alert Sound"
+    icon: "mdi:volume-source"
+    entity_category: config
+    on_press:
+      - rtttl.play: "test:d=8,o=6,b=140:c,e,g"
+    web_server:
+      sorting_group_id: common_device
+
 # === Scripts ===
 script:
   - id: freeze_recovery_script
@@ -595,6 +618,11 @@ script:
       - lambda: |-
           id(freeze_recovery) = true;
           ESP_LOGW("freeze_recovery", "Starting freeze recovery process.");
+      - if:
+          condition:
+            switch.is_on: alert_sounds
+          then:
+            - rtttl.play: "freeze:d=8,o=6,b=140:c,p,c,p,c"
       - switch.turn_off: heater
       - switch.turn_off: ext_fans
       - delay: 60s
@@ -772,6 +800,17 @@ display:
 
 # === Main Logic ===
 interval:
+  # Probe fault alert: one beep pattern when any probe stops reading,
+  # re-armed once all three read again.
+  - interval: 30s
+    then:
+      - lambda: |-
+          bool fault = isnan(id(room_temp).state) || isnan(id(fins_temp).state) || isnan(id(ext_temp).state);
+          if (!fault) { id(probe_fault_alerted) = false; return; }
+          if (id(probe_fault_alerted)) return;
+          id(probe_fault_alerted) = true;
+          ESP_LOGW("probe", "A temperature probe has no reading.");
+          if (id(alert_sounds).state) id(buzzer_rtttl).play("fault:d=4,o=5,b=100:a,p,a,p,a");
   - interval: 10s
     then:
       - display.page.show_next: oled_display

@@ -1,21 +1,23 @@
 # Cooler Monitor
 
-Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Three DS18B20 probes (room, fins, outside) drive the control logic, with freeze recovery, a manual deadband, an OLED status display and an RGB status LED.
+Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Three DS18B20 probes (room, fins, outside) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.
 
-**Version 1.4.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
+**Version 2.0.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ## Features
 
 - **3× DS18B20** Dallas 1-Wire digital temperature sensors (Room, Fins, Outside)
 - **SSD1306 OLED** 128×64 display with 8 rotating status pages
-- **SNTP** time sync (America/New_York)
+- **SNTP** time sync (America/New_York), kept in the expansion board's **PCF8563 RTC** so the clock and logic have the time without Wi-Fi
 - **Built-in web interface** (v3) with grouped, sortable controls
 - **Home Assistant API** integration with encrypted connection
 - **Heater + External Fan** relay control with interlock
 - **Freeze Recovery** mode — pauses cooling when fins ≤ 32 °F until fins warm above recovery threshold
 - **Manual Deadband** switch — forces heater and fans off for scheduled/manual override
 - **Runtime-configurable** target temperature, hysteresis range, and freeze-recovery margin
-- **Onboard NeoPixel LED** status: Solid Green (on), Solid Red (off), Blink Blue (fans running), etc.
+- **Status LED** (the XIAO's user LED): on while running, blinking when the Power Switch is off
+- **Alert sounds** on the expansion board's buzzer: freeze recovery starting, a temperature probe with no reading; **Alert Sounds** switch to mute, **Test Alert Sound** button
+- **Board button**: short press wakes the display and shows the next page; hold 3 s to toggle the Power Switch
 - **Safe boot** — relays disabled on boot if room sensor reads NaN
 - **Encrypted OTA updates** and a password-protected web UI
 
@@ -23,29 +25,33 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 
 | Component | Details |
 |---|---|
-| Microcontroller | ESP32-C3-DevKitM-1 |
-| Temperature Sensors | DS18B20 Dallas 1-Wire × 3 (Room, Fins, Outside) |
-| Display | SSD1306 OLED 128×64 (I2C) |
+| Microcontroller | Seeed Studio XIAO ESP32-C6 (built-in antenna) |
+| Carrier | Seeed Studio Expansion Board Base for XIAO: SSD1306 OLED 128×64, PCF8563 RTC, passive buzzer, user button |
+| Temperature Sensors | DS18B20 Dallas 1-Wire × 3 (Room, Fins, Outside), 4.7 kΩ pull-up to 3.3 V |
 | Relay Board | 2-Channel GPIO relay (Heater AC + External Fans) |
-| Status LED | Onboard WS2811 NeoPixel (GPIO8) |
 | AC Sensor Bias Resistors | 2× 10Ω 5W Axial Ceramic Cement resistors wired in parallel (5Ω / 5W combined), powered by 5V DC, switched by the Heater (AC) Relay |
 
 ## Wiring
 
-| Signal | GPIO |
-|---|---|
-| Heater (AC) Relay | GPIO04 |
-| External Fans Relay | GPIO05 |
-| I2C SCL (OLED) | GPIO07 |
-| I2C SDA (OLED) | GPIO09 |
-| NeoPixel (Onboard LED) | GPIO08 |
-| 1-Wire Bus (DS18B20) | GPIO10 |
+| Signal | XIAO pin | GPIO | Where on the expansion board |
+|---|---|---|---|
+| 1-Wire Bus (DS18B20) | D0 | GPIO0 | Grove A0/D0 port |
+| Heater (AC) Relay | D6 | GPIO16 | Grove UART port |
+| External Fans Relay | D7 | GPIO17 | Grove UART port |
+| User button | D1 | GPIO1 | on board |
+| Buzzer | D3 (A3) | GPIO21 | on board |
+| I2C SDA / SCL (OLED, RTC) | D4 / D5 | GPIO22 / GPIO23 | on board |
+| Status LED | — | GPIO15 | on the XIAO |
+
+Fit a CR1220 coin cell in the expansion board so the RTC keeps time through power cuts.
 
 ## Getting Started
 
 1. Copy `cooler-monitor.yaml` into your ESPHome config folder (`/config/esphome/` on Home Assistant), and the shared files from [esphome-common](https://github.com/jcamm3/esphome-common) into its `common/` folder (once per Home Assistant). Fonts are downloaded from Google Fonts when it compiles.
 2. Add the keys from [`secrets.example.yaml`](secrets.example.yaml) to that Home Assistant's `secrets.yaml`.
 3. Install from the ESPHome dashboard (USB the first time, then over the air).
+
+   **Upgrading from the ESP32-C3 build (1.x):** the XIAO is a new board, so flash it over USB and adopt it in Home Assistant as a new device. Its entities come back with the same names; remove the old Cooler Monitor device, which stays unavailable.
 4. Open `http://<device-ip>` (digest login with `web_user` / `web_pass`) or adopt the device in Home Assistant. If Wi-Fi fails, the device starts a fallback hotspot named **Cooler Fallback Hotspot**.
 5. Update the DS18B20 addresses in `cooler-monitor.yaml` to match your sensors (see **Sensor Addresses**).
 
