@@ -51,7 +51,7 @@ esphome:
   comment: "ui:cold Cooler Controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "1.3.5"
+    version: "1.3.6"
   on_boot:
     priority: -100
     then:
@@ -102,16 +102,16 @@ web_server:
   log: true
   sorting_groups:
     - id: relay_values
-      name: "⚡ Relays"
+      name: "Relays"
       sorting_weight: -25
     - id: environment_values
-      name: "🌡️ Environment"
+      name: "Environment"
       sorting_weight: -20
     - id: config_settings
-      name: "⚙️ Settings"
+      name: "Settings"
       sorting_weight: 40
     - id: state_settings
-      name: "🧊 Status"
+      name: "Status"
       sorting_weight: -10
 
 # === Time ===
