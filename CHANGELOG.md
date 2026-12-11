@@ -2,6 +2,17 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.1.0 — 2026-12-11
+
+### Changed
+- **Fixed:** the Heater (AC) and External Fans relays are on D6 (GPIO16) and D7 (GPIO17) as documented; v2.0.0 still had the ESP32-C3 pins (GPIO4/5).
+- Removed AC State, FAN State, DEADBAND State, Power State and Manual Deadband (they mirrored switches or Currently Running), and Target Temp, Hysteresis and Freeze Recovery Temp (copies of the Settings).
+- The control logic reads the Settings and relays directly; the copy variables and the 5-second log line are gone.
+- Needs esphome-common v2.1.0.
+
+### Upgrading
+- Removed entities stay in Home Assistant as unavailable; delete them from the device page.
+
 ## v2.0.0 — 2026-12-11
 
 ### Changed

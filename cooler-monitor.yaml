@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.0.0
+#  Version:           2.1.0
 #  Author:            John Camm
 #  Last Updated:      2026-12-11
 #**************************************************************
@@ -58,7 +58,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.0.0"
+    version: "2.1.0"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -151,33 +151,15 @@ time:
 
 # === Global Variables ===
 globals:
-  - id: ac_state # Tracks whether the AC (or heater) is active.
-    type: bool
-    initial_value: 'false'
-  - id: fan_state # Tracks whether the fan is active.
-    type: bool
-    initial_value: 'false'
   - id: deadband_state  # Manages the deadband logic to prevent rapid toggling.
     type: bool
     initial_value: 'false'
   - id: manual_deadband_state  # NEW: Tracks if manual deadband is active
     type: bool
     initial_value: 'false'
-  - id: power_state # Tracks whether power is active.
-    type: bool
-    initial_value: 'true'
   - id: freeze_recovery # Indicates if freeze recovery mode is active.
     type: bool
     initial_value: 'false'
-  - id: target # Target Temperature (setpoint).
-    type: float
-    initial_value: '34.0'
-  - id: hysteresis # Temperature hysteresis range to avoid frequent toggling.
-    type: float
-    initial_value: '1.0'
-  - id: margin # Safety margin to prevent fins from freezing.
-    type: float
-    initial_value: '4.0'
   - id: probe_fault_alerted # A probe fault beep has sounded (reset when all probes read again).
     type: bool
     initial_value: 'false'
@@ -279,42 +261,6 @@ light:
 # === Binary Sensors ===
 binary_sensor:
   - platform: template
-    name: "AC State"
-    id: ac_state_value
-    icon: "mdi:earth"
-    lambda: |-
-      if (id(ac_state)) {
-        return true;      
-      } else {
-        return false;
-      }
-    web_server:
-      sorting_group_id: common_measurements
-  - platform: template
-    name: "FAN State"
-    id: fan_state_value
-    icon: "mdi:earth"
-    lambda: |-
-      if (id(fan_state)) {
-        return true;      
-      } else {
-        return false;
-      }
-    web_server:
-      sorting_group_id: common_measurements
-  - platform: template
-    name: "DEADBAND State"
-    id: deadband_state_value
-    icon: "mdi:earth"
-    lambda: |-
-      if (id(deadband_state)) {
-        return true;      
-      } else {
-        return false;
-      }
-    web_server:
-      sorting_group_id: common_measurements
-  - platform: template
     name: "Freeze Recovery"
     id: freeze_recovery_value
     icon: "mdi:earth"
@@ -324,26 +270,6 @@ binary_sensor:
       } else {
         return false;
       }
-    web_server:
-      sorting_group_id: common_measurements
-  - platform: template
-    name: "Power State"
-    id: power_state_value
-    icon: "mdi:earth"
-    internal: false
-    lambda: |-
-      if (id(power_state)) {
-        return true;      
-      } else {
-        return false;
-      }
-    web_server:
-      sorting_group_id: common_measurements
-  - platform: template
-    name: "Manual Deadband"
-    id: manual_deadband_value
-    icon: "mdi:earth"
-    lambda: "return id(manual_deadband_state);"
     web_server:
       sorting_group_id: common_measurements
   # Expansion board user button (D1): short press wakes the display and
@@ -464,60 +390,11 @@ sensor:
       sorting_group_id: common_measurements
       sorting_weight: 3
 
-# == Other Sensors ==
-  - platform: template
-    name: "Target Temp"
-    id: target_temp_value
-    icon: "mdi:earth"
-    lambda: |-
-      return id(target_temp).state;
-    on_value:
-      then:
-        - globals.set:
-            id: target
-            value: !lambda 'return x;'
-    update_interval: 5s
-    unit_of_measurement: "°F"
-    accuracy_decimals: 0
-    web_server:
-      sorting_group_id: common_diagnostics
-  - platform: template
-    name: "Hysteresis"
-    id: hysteresis_range_value
-    icon: "mdi:earth"
-    lambda: |-
-      return id(hysteresis_range).state;
-    on_value:
-      then:
-        - globals.set:
-            id: hysteresis
-            value: !lambda 'return x;'
-    update_interval: 5s
-    unit_of_measurement: "°F"
-    accuracy_decimals: 1
-    web_server:
-      sorting_group_id: common_diagnostics
-  - platform: template
-    name: "Freeze Recovery Temp"
-    id: recovery_temp
-    icon: "mdi:earth"
-    lambda: |-
-      return 32.0 + id(safety_margin).state;
-    on_value:
-      then:
-        - globals.set:
-            id: margin
-            value: !lambda 'return x;'
-    update_interval: 5s
-    unit_of_measurement: "°F"
-    accuracy_decimals: 0
-    web_server:
-      sorting_group_id: common_diagnostics
 
 # === Switches ===
 switch:
   - platform: gpio
-    pin: GPIO04
+    pin: GPIO16        # D6, Grove UART port
     id: heater
     name: "Heater (AC)"
     icon: "mdi:radiator"
@@ -530,7 +407,7 @@ switch:
     web_server:
       sorting_group_id: common_controls
   - platform: gpio
-    pin: GPIO05
+    pin: GPIO17        # D7, Grove UART port
     id: ext_fans
     name: "External Fans"
     icon: "mdi:fan"
@@ -644,9 +521,9 @@ text_sensor:
     lambda: |-
       if (id(manual_deadband_state)) {
         return {"Manual Deadband"};
-      } else if (id(ac_state)) {
+      } else if (id(heater).state) {
         return {"AC"};
-      } else if (id(fan_state)) {
+      } else if (id(ext_fans).state) {
         return {"Fans"};
       } else if (id(deadband_state)) {
         return {"Deadband"};
@@ -663,16 +540,15 @@ text_sensor:
     id: pressure_status
     icon: "mdi:earth"
     lambda: |-
-      float upper_threshold = id(target) + id(hysteresis);
-      float lower_threshold = id(target) - id(hysteresis);
+      float upper_threshold = id(target_temp).state + id(hysteresis_range).state;
+      float lower_threshold = id(target_temp).state - id(hysteresis_range).state;
       float outside_temp = id(ext_temp).state;
       float cooler_temp = id(room_temp).state;
-      bool is_ac_active = id(ac_state);
-      bool is_fan_active = id(fan_state);
+      bool is_ac_active = id(heater).state;
+      bool is_fan_active = id(ext_fans).state;
       bool is_deadband_active = id(deadband_state);
       bool is_freezing = id(fins_temp).state <= 32.0;
       bool is_freeze_recovery_active = id(freeze_recovery);
-      bool is_power_on = id(power_state);
       bool is_ext_temp_cooling = outside_temp <= (cooler_temp - 20);
       bool is_room_above_upper = cooler_temp > upper_threshold;
       bool is_room_below_lower = cooler_temp <= lower_threshold;
@@ -737,9 +613,9 @@ display:
           std::string status_text;
           if (id(manual_deadband_state)) {
             status_text = "MANUAL DB";
-          } else if (id(ac_state)) {
+          } else if (id(heater).state) {
             status_text = "AC";
-          } else if (id(fan_state)) {
+          } else if (id(ext_fans).state) {
             status_text = "FANS";
           } else if (id(deadband_state)) {
             status_text = "DEADBAND";
@@ -818,14 +694,14 @@ interval:
   - interval: 5s
     then:
       - lambda: |-
-          float upper = id(target) + id(hysteresis);
-          float lower = id(target) - id(hysteresis);
+          float upper = id(target_temp).state + id(hysteresis_range).state;
+          float lower = id(target_temp).state - id(hysteresis_range).state;
           float ext = id(ext_temp).state;
           float room = id(room_temp).state;
           float fins = id(fins_temp).state;
 
-          bool ac = id(ac_state);
-          bool fan = id(fan_state);
+          bool ac = id(heater).state;
+          bool fan = id(ext_fans).state;
           bool deadband = id(deadband_state);
           bool manual_deadband = id(manual_deadband_state);
           bool recovery = id(freeze_recovery);
@@ -841,9 +717,7 @@ interval:
             if (manual_deadband) {
               ESP_LOGW("logic", "Manual deadband override active — forcing heater and fans OFF.");
               id(heater).turn_off();
-              id(ac_state) = 0;
               id(ext_fans).turn_off();
-              id(fan_state) = 0;
             } else {
               // Trigger freeze recovery if fins are frozen and recovery not already running
               if (freezing && !recovery) {
@@ -855,43 +729,31 @@ interval:
                 if (ac) {
                   ESP_LOGD("logic", "FANS are on; turning off heater.");
                   id(heater).turn_off();
-                  id(ac_state) = 0;
                 }
                 id(ext_fans).turn_on();
-                id(fan_state) = 1;
                 ESP_LOGW("logic", "FANS are running.");
               } else {
                 id(ext_fans).turn_off();
-                id(fan_state) = 0;
               }
 
               if (deadband && !freezing && room >= upper && !recovery && !fan) {
                 ESP_LOGW("logic", "Room above upper threshold; turning on heater (AC running). Deadband cleared.");
                 id(heater).turn_on();
-                id(ac_state) = 1;
                 id(deadband_state) = 0;
               } else if (!freezing && !deadband && above_target && !recovery && !fan) {
                 ESP_LOGW("logic", "Room above target; keeping heater on (AC running).");
                 id(heater).turn_on();
-                id(ac_state) = 1;
               } else if (below_lower) {
                 ESP_LOGW("logic", "Room below lower threshold; turning off heater and AC. Deadband entered.");
                 id(heater).turn_off();
-                id(ac_state) = 0;
                 id(deadband_state) = 1;
                 id(ext_fans).turn_off();
-                id(fan_state) = 0;
               }
             }
-            id(power_state) = 1;
           } else {
             ESP_LOGW("logic", "Power is off. System is not running.");
-            id(power_state) = 0;
             id(heater).turn_off();
-            id(ac_state) = 0;
             id(deadband_state) = 0;
             id(manual_deadband_state) = 0;
             id(ext_fans).turn_off();
-            id(fan_state) = 0;
           }
-      - logger.log: "5s interval logic executed"  # optional, helpful for debugging
