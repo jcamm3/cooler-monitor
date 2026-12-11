@@ -48,10 +48,10 @@
 esphome:
   name: "cooler-monitor"
   friendly_name: "Cooler Monitor"
-  comment: Cooler Controller
+  comment: "ui:cold Cooler Controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "1.3.4"
+    version: "1.3.5"
   on_boot:
     priority: -100
     then:
