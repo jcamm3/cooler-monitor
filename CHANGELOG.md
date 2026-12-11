@@ -2,6 +2,11 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v1.3.7 — 2026-12-11
+
+### Changed
+- Shorter device comment (the web page subtitle): `Cooler controller`.
+
 ## v1.3.6 — 2026-12-11
 
 ### Changed
