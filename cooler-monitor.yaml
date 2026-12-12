@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.6.1
+#  Version:           2.7.0
 #  Author:            John Camm
 #  Last Updated:      2026-12-12
 #**************************************************************
@@ -67,7 +67,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.6.1"
+    version: "2.7.0"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -197,7 +197,7 @@ globals:
 number:
   # --- Alert settings ---
   - platform: template
-    name: "Room Too Warm Margin (°F)"     # Room Too Warm: above Target + this for 30 min
+    name: "Too Warm Margin"     # Room Too Warm: above Target + this for 30 min
     id: too_warm_margin
     unit_of_measurement: "°F"
     icon: "mdi:thermometer-chevron-up"
@@ -210,7 +210,7 @@ number:
     web_server:
       sorting_group_id: common_settings
   - platform: template
-    name: "Room Too Cold (°F)"            # Room Too Cold: below this for 10 min
+    name: "Too Cold Limit"            # Room Too Cold: below this for 10 min
     id: too_cold_limit
     unit_of_measurement: "°F"
     icon: "mdi:thermometer-chevron-down"
@@ -578,7 +578,7 @@ switch:
     web_server:
       sorting_group_id: common_device
   - platform: template
-    name: "Enable Deadband (Manual)"
+    name: "Manual Deadband"
     id: deadband_enabled
     icon: "mdi:power"
     lambda: "return id(manual_deadband_state);"

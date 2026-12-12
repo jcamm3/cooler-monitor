@@ -2,6 +2,14 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.7.0 — 2026-12-12
+
+### Changed
+- Shorter entity names, so they fit on one line on the web page and in Home Assistant. Units move out of the names into the unit shown beside the value. Room Too Warm Margin (°F) → **Too Warm Margin**; Room Too Cold (°F) → **Too Cold Limit**; Enable Deadband (Manual) → **Manual Deadband**.
+
+### Upgrading
+- Each renamed entity appears in Home Assistant as a new entity. Give it the old entity's ID (delete the old one first) to keep its history and every automation and dashboard that uses it.
+
 ## v2.6.1 — 2026-12-12
 
 ### Changed
