@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.2.0
+#  Version:           2.3.0
 #  Author:            John Camm
 #  Last Updated:      2026-12-12
 #**************************************************************
@@ -67,7 +67,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.2.0"
+    version: "2.3.0"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -484,8 +484,63 @@ button:
     web_server:
       sorting_group_id: common_device
 
+# === Thermostat (Home Assistant climate card) ===
+# A thermostat face on the existing controls: it runs no logic of its own.
+# Mode Cool/Off is the Power Switch, the setpoint is Target Temperature,
+# and the action shows what the control loop is doing (Cooling = AC,
+# Fan = outside-air fans, Idle, Off). All values are in °F.
+climate:
+  - platform: template
+    name: "Thermostat"
+    id: cooler_thermostat
+    icon: "mdi:snowflake-thermometer"
+    unit_of_measurement: "°F"
+    sensor: room_temp
+    supports_action: true
+    supported_modes:
+      - "OFF"
+      - COOL
+    optimistic: false
+    restore_mode: NO_RESTORE   # Power Switch and Target Temperature already restore
+    visual:
+      min_temperature: 34°F
+      max_temperature: 121°F
+      temperature_step:
+        target_temperature: 1
+        current_temperature: 0.1
+    set_mode_action:
+      - if:
+          condition:
+            lambda: "return x == climate::CLIMATE_MODE_OFF;"
+          then:
+            - switch.turn_off: power_switch
+          else:
+            - switch.turn_on: power_switch
+      - script.execute: publish_thermostat
+    set_target_temperature_action:
+      - number.set:
+          id: target_temp
+          value: !lambda "return roundf(x);"
+      - script.execute: publish_thermostat
+    web_server:
+      sorting_group_id: common_controls
+
 # === Scripts ===
 script:
+  # Copy the Power Switch, Target Temperature and the relays into the Thermostat.
+  - id: publish_thermostat
+    mode: restart
+    then:
+      - climate.template.publish:
+          id: cooler_thermostat
+          mode: !lambda |-
+            return id(power_switch).state ? climate::CLIMATE_MODE_COOL : climate::CLIMATE_MODE_OFF;
+          target_temperature: !lambda "return id(target_temp).state;"
+          action: !lambda |-
+            if (!id(power_switch).state) return climate::CLIMATE_ACTION_OFF;
+            if (id(heater).state) return climate::CLIMATE_ACTION_COOLING;
+            if (id(ext_fans).state) return climate::CLIMATE_ACTION_FAN;
+            return climate::CLIMATE_ACTION_IDLE;
   - id: freeze_recovery_script
     mode: queued
     then:
@@ -836,3 +891,4 @@ interval:
               ac_on();
             }
           }
+      - script.execute: publish_thermostat

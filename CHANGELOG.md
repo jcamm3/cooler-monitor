@@ -2,6 +2,18 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.3.0 — 2026-12-12
+
+### Added
+- **Thermostat** climate entity (ESPHome template climate, in °F) so Home Assistant can show the cooler on its thermostat card. It is a front end only:
+  - Mode **Cool** / **Off** turns the Power Switch on and off.
+  - The setpoint is Target Temperature, in whole °F from 34 to 121.
+  - The action shows **Cooling** while the AC runs, **Fan** while the outside-air fans run, **Idle** otherwise, and **Off** when the Power Switch is off.
+  - Changes made from the web page, the board button or the existing entities show up on the thermostat within 5 s.
+
+### Removed
+- A stray file committed by mistake in v2.2.0 (a saved copy of `git diff` output).
+
 ## v2.2.0 — 2026-12-12
 
 ### Fixed
