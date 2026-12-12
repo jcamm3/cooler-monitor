@@ -2,6 +2,11 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.6.1 — 2026-12-12
+
+### Changed
+- Web page: Room Too Warm Margin (°F), Room Too Cold (°F) moved from Alerts to **Settings**. The Alerts group now holds only the alerts themselves (on/off).
+
 ## v2.6.0 — 2026-12-12
 
 ### Added

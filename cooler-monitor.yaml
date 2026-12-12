@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.6.0
+#  Version:           2.6.1
 #  Author:            John Camm
 #  Last Updated:      2026-12-12
 #**************************************************************
@@ -67,7 +67,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.6.0"
+    version: "2.6.1"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -208,7 +208,7 @@ number:
     initial_value: 5
     restore_value: true
     web_server:
-      sorting_group_id: alerts
+      sorting_group_id: common_settings
   - platform: template
     name: "Room Too Cold (°F)"            # Room Too Cold: below this for 10 min
     id: too_cold_limit
@@ -221,7 +221,7 @@ number:
     initial_value: 32
     restore_value: true
     web_server:
-      sorting_group_id: alerts
+      sorting_group_id: common_settings
   - platform: template
     name: "Target Temperature" # Target room temperature.
     id: target_temp
