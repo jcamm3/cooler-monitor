@@ -2,7 +2,7 @@
 
 Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Three DS18B20 probes (room, fins, outside) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.
 
-**Version 2.1.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
+**Version 2.2.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ## Features
 
@@ -14,11 +14,13 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 - **Heater + External Fan** relay control with interlock
 - **Freeze Recovery** mode — pauses cooling when fins ≤ 32 °F until fins warm above recovery threshold
 - **Manual Deadband** switch — forces heater and fans off for scheduled/manual override
+- **Compressor protection** — the AC runs at least 2 minutes and rests at least 3 minutes between runs, including after a reboot or power cut
+- **Outside-air fan hysteresis** — fans start when outside is 20 °F colder than the room and keep going while it stays 15 °F colder, so fans and AC don't keep swapping
 - **Runtime-configurable** target temperature, hysteresis range, and freeze-recovery margin
 - **Status LED** (the XIAO's user LED): on while running, blinking when the Power Switch is off
-- **Alert sounds** on the expansion board's buzzer: freeze recovery starting, a temperature probe with no reading; **Alert Sounds** switch to mute, **Test Alert Sound** button
+- **Alert sounds** on the expansion board's buzzer: freeze recovery starting, a temperature probe with no reading for 30 s; **Alert Sounds** switch to mute, **Test Alert Sound** button
 - **Board button**: short press wakes the display and shows the next page; hold 3 s to toggle the Power Switch
-- **Safe boot** — relays disabled on boot if room sensor reads NaN
+- **Probe-fault fail-safe** — if the Room or Fins probe has no reading for 30 s, the heater and fans are held off and Currently Running shows **Sensor Fault**. A single missed reading is ignored, and the DS18B20's 85 °C power-on glitch value is discarded.
 - **Encrypted OTA updates** and a password-protected web UI
 
 ## Hardware
@@ -57,15 +59,20 @@ Fit a CR1220 coin cell in the expansion board so the RTC keeps time through powe
 
 ## Control Logic
 
-The main interval (5 s) evaluates these conditions in order:
+The main interval (5 s) runs a state machine. Higher items win:
 
-1. **Power off** → all relays off, all state flags cleared.
-2. **Manual Deadband active** → heater and fans forced off regardless of temperature.
-3. **Fins ≤ 32 °F and recovery not already running** → trigger Freeze Recovery script (heater + fans off for 60 s, then wait until fins > `32 + margin` before resuming normal control).
-4. **External cooling available** (`outside ≤ room − 20 °F`) and room above upper threshold → fans on, heater off.
-5. **Deadband active** and room ≥ upper threshold and fans not running → exit deadband, turn heater on.
-6. **Room above target** (no deadband, no freeze recovery, fans not running) → heater on.
-7. **Room at or below lower threshold** → heater off, enter deadband.
+1. **Power off** → heater and fans off; deadband and manual deadband cleared.
+2. **Probe fault** (Room or Fins with no reading for 30 s) → heater and fans off until the probe reads again.
+3. **Manual Deadband** → heater and fans off.
+4. **Freeze Recovery** (fins ≤ 32 °F) → heater and fans off for at least 60 s, then until the fins read above `32 + margin`.
+5. **Band control** around `target ± hysteresis`:
+   - **Deadband:** idle until the room reaches the upper threshold.
+   - **Room at or below the lower threshold:** stop cooling and enter deadband.
+   - **Idle and room above target:** start the outside-air fans if outside ≤ room − 20 °F, otherwise the AC.
+   - **Fans running:** keep running down to the lower threshold while outside ≤ room − 15 °F; otherwise switch to the AC.
+   - **AC running:** hand over to the fans when the room is above the upper threshold and outside ≤ room − 20 °F.
+
+The AC (bias-resistor relay) always gets its minimum run time (120 s) and rest time (180 s), except for safety stops (power off, probe fault, manual deadband, freeze recovery), which turn it off at once. The 180 s rest also applies after every boot. The tunables are in the `substitutions:` block at the top of `cooler-monitor.yaml`.
 
 ## Settings
 
@@ -82,7 +89,7 @@ The display cycles through 8 pages every 10 seconds:
 | Page | Content |
 |---|---|
 | 1 | Clock + Room Temp + Target Temp |
-| 2 | Currently Running (AC / FANS / DEADBAND / FREEZE / OFF / MANUAL DB) |
+| 2 | Currently Running (PROBE FAULT / MANUAL DB / FREEZE / AC / FANS / DEADBAND / OFF) |
 | 3 | Target Temperature |
 | 4 | Room Temperature |
 | 5 | Fins Temperature |

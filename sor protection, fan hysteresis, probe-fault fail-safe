@@ -1,0 +1,604 @@
+[1mdiff --git a/CHANGELOG.md b/CHANGELOG.md[m
+[1mindex 7859816..69fd2d3 100644[m
+[1m--- a/CHANGELOG.md[m
+[1m+++ b/CHANGELOG.md[m
+[36m@@ -2,6 +2,30 @@[m
+ [m
+ All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.[m
+ [m
+[32m+[m[32m## v2.2.0 — 2026-12-12[m
+[32m+[m
+[32m+[m[32m### Fixed[m
+[32m+[m[32m- **Fan/AC relay glitch:** the control loop read the fan relay once at the start of each 5 s check. On the check where the fans started, the AC was turned on in the same pass and the interlock shut the fans straight off. The loop now reads the relays live and decides one mode per check.[m
+[32m+[m[32m- **Dead probes went unnoticed:** `filter_out: nan` kept a failed probe's last good value, so control ran on a stale reading and the probe-fault alert could only sound before the first reading after boot. Failed reads now pass through. After 30 s with no Room or Fins reading, the heater and fans are held off, Currently Running and Room Status show **Sensor Fault**, and the OLED shows **PROBE FAULT**. A single missed reading holds the current state. An Outside probe with no reading sounds the alert but doesn't stop control; the fans just won't start.[m
+[32m+[m[32m- The DS18B20 85 °C power-on-reset value is discarded instead of being used.[m
+[32m+[m[32m- Freeze recovery no longer ends early when the fins probe has no reading.[m
+[32m+[m[32m- Currently Running and OLED page 2 show Freeze Recovery ahead of AC, Fans and Deadband (it was hidden behind Deadband).[m
+[32m+[m
+[32m+[m[32m### Added[m
+[32m+[m[32m- **Compressor protection:** the AC runs at least 120 s before a normal stop and rests at least 180 s before restarting, including after every boot. Safety stops are immediate.[m
+[32m+[m[32m- **Outside-air fan hysteresis:** fans start at outside ≤ room − 20 °F and keep running while outside ≤ room − 15 °F. Fans now cool down to the lower threshold (into deadband) instead of stopping at the upper threshold and handing over to the AC.[m
+[32m+[m[32m- `substitutions:` block with the control tunables (freeze temperature, AC minimum run and rest times, fan deltas, probe-fault delay).[m
+[32m+[m
+[32m+[m[32m### Removed[m
+[32m+[m[32m- The boot check for a missing room reading (it ran before the first reading, and the relays already start off) and the "reading above 125 °F" handlers (they only logged).[m
+[32m+[m
+[32m+[m[32m### Changed[m
+[32m+[m[32m- Room Status is now Above Target / Ok / Below Target against the `target ± hysteresis` band, plus Sensor Fault and Unknown. Its id changed from `pressure_status` to `room_status`; the entity name is unchanged.[m
+[32m+[m[32m- The control loop logs only when something changes.[m
+[32m+[m
+[32m+[m[32m### Upgrading[m
+[32m+[m[32m- Flash over the air as usual. Expect the AC to wait 3 minutes after the restart before it starts.[m
+[32m+[m
+ ## v2.1.0 — 2026-12-11[m
+ [m
+ ### Changed[m
+[1mdiff --git a/README.md b/README.md[m
+[1mindex e82a82f..54cdd40 100644[m
+[1m--- a/README.md[m
+[1m+++ b/README.md[m
+[36m@@ -2,7 +2,7 @@[m
+ [m
+ Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Three DS18B20 probes (room, fins, outside) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.[m
+ [m
+[31m-**Version 2.1.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.[m
+[32m+[m[32m**Version 2.2.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.[m
+ [m
+ ## Features[m
+ [m
+[36m@@ -14,11 +14,13 @@[m [mControls the temperature in a cold storage room with a heater (an AC unit) and e[m
+ - **Heater + External Fan** relay control with interlock[m
+ - **Freeze Recovery** mode — pauses cooling when fins ≤ 32 °F until fins warm above recovery threshold[m
+ - **Manual Deadband** switch — forces heater and fans off for scheduled/manual override[m
+[32m+[m[32m- **Compressor protection** — the AC runs at least 2 minutes and rests at least 3 minutes between runs, including after a reboot or power cut[m
+[32m+[m[32m- **Outside-air fan hysteresis** — fans start when outside is 20 °F colder than the room and keep going while it stays 15 °F colder, so fans and AC don't keep swapping[m
+ - **Runtime-configurable** target temperature, hysteresis range, and freeze-recovery margin[m
+ - **Status LED** (the XIAO's user LED): on while running, blinking when the Power Switch is off[m
+[31m-- **Alert sounds** on the expansion board's buzzer: freeze recovery starting, a temperature probe with no reading; **Alert Sounds** switch to mute, **Test Alert Sound** button[m
+[32m+[m[32m- **Alert sounds** on the expansion board's buzzer: freeze recovery starting, a temperature probe with no reading for 30 s; **Alert Sounds** switch to mute, **Test Alert Sound** button[m
+ - **Board button**: short press wakes the display and shows the next page; hold 3 s to toggle the Power Switch[m
+[31m-- **Safe boot** — relays disabled on boot if room sensor reads NaN[m
+[32m+[m[32m- **Probe-fault fail-safe** — if the Room or Fins probe has no reading for 30 s, the heater and fans are held off and Currently Running shows **Sensor Fault**. A single missed reading is ignored, and the DS18B20's 85 °C power-on glitch value is discarded.[m
+ - **Encrypted OTA updates** and a password-protected web UI[m
+ [m
+ ## Hardware[m
+[36m@@ -57,15 +59,20 @@[m [mFit a CR1220 coin cell in the expansion board so the RTC keeps time through powe[m
+ [m
+ ## Control Logic[m
+ [m
+[31m-The main interval (5 s) evaluates these conditions in order:[m
+[32m+[m[32mThe main interval (5 s) runs a state machine. Higher items win:[m
+ [m
+[31m-1. **Power off** → all relays off, all state flags cleared.[m
+[31m-2. **Manual Deadband active** → heater and fans forced off regardless of temperature.[m
+[31m-3. **Fins ≤ 32 °F and recovery not already running** → trigger Freeze Recovery script (heater + fans off for 60 s, then wait until fins > `32 + margin` before resuming normal control).[m
+[31m-4. **External cooling available** (`outside ≤ room − 20 °F`) and room above upper threshold → fans on, heater off.[m
+[31m-5. **Deadband active** and room ≥ upper threshold and fans not running → exit deadband, turn heater on.[m
+[31m-6. **Room above target** (no deadband, no freeze recovery, fans not running) → heater on.[m
+[31m-7. **Room at or below lower threshold** → heater off, enter deadband.[m
+[32m+[m[32m1. **Power off** → heater and fans off; deadband and manual deadband cleared.[m
+[32m+[m[32m2. **Probe fault** (Room or Fins with no reading for 30 s) → heater and fans off until the probe reads again.[m
+[32m+[m[32m3. **Manual Deadband** → heater and fans off.[m
+[32m+[m[32m4. **Freeze Recovery** (fins ≤ 32 °F) → heater and fans off for at least 60 s, then until the fins read above `32 + margin`.[m
+[32m+[m[32m5. **Band control** around `target ± hysteresis`:[m
+[32m+[m[32m   - **Deadband:** idle until the room reaches the upper threshold.[m
+[32m+[m[32m   - **Room at or below the lower threshold:** stop cooling and enter deadband.[m
+[32m+[m[32m   - **Idle and room above target:** start the outside-air fans if outside ≤ room − 20 °F, otherwise the AC.[m
+[32m+[m[32m   - **Fans running:** keep running down to the lower threshold while outside ≤ room − 15 °F; otherwise switch to the AC.[m
+[32m+[m[32m   - **AC running:** hand over to the fans when the room is above the upper threshold and outside ≤ room − 20 °F.[m
+[32m+[m
+[32m+[m[32mThe AC (bias-resistor relay) always gets its minimum run time (120 s) and rest time (180 s), except for safety stops (power off, probe fault, manual deadband, freeze recovery), which turn it off at once. The 180 s rest also applies after every boot. The tunables are in the `substitutions:` block at the top of `cooler-monitor.yaml`.[m
+ [m
+ ## Settings[m
+ [m
+[36m@@ -82,7 +89,7 @@[m [mThe display cycles through 8 pages every 10 seconds:[m
+ | Page | Content |[m
+ |---|---|[m
+ | 1 | Clock + Room Temp + Target Temp |[m
+[31m-| 2 | Currently Running (AC / FANS / DEADBAND / FREEZE / OFF / MANUAL DB) |[m
+[32m+[m[32m| 2 | Currently Running (PROBE FAULT / MANUAL DB / FREEZE / AC / FANS / DEADBAND / OFF) |[m
+ | 3 | Target Temperature |[m
+ | 4 | Room Temperature |[m
+ | 5 | Fins Temperature |[m
+[1mdiff --git a/cooler-monitor.yaml b/cooler-monitor.yaml[m
+[1mindex 56336bf..c3ae5d1 100644[m
+[1m--- a/cooler-monitor.yaml[m
+[1m+++ b/cooler-monitor.yaml[m
+[36m@@ -2,9 +2,9 @@[m
+ #  Project:           Cooler Monitor[m
+ #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the[m
+ #                     Seeed Studio Expansion Board Base for XIAO[m
+[31m-#  Version:           2.1.0[m
+[32m+[m[32m#  Version:           2.2.0[m
+ #  Author:            John Camm[m
+[31m-#  Last Updated:      2026-12-11[m
+[32m+[m[32m#  Last Updated:      2026-12-12[m
+ #**************************************************************[m
+ #  DESCRIPTION[m
+ #    Controls temperature in a cold storage room using a heater[m
+[36m@@ -51,6 +51,15 @@[m
+ #  CHANGELOG: see CHANGELOG.md[m
+ #**************************************************************[m
+ [m
+[32m+[m[32m# === Control Tunables ===[m
+[32m+[m[32msubstitutions:[m
+[32m+[m[32m  freeze_temp: "32.0"        # °F: fins at or below this start freeze recovery[m
+[32m+[m[32m  min_ac_on_s: "120"         # s: AC runs at least this long before a normal stop (safety stops are immediate)[m
+[32m+[m[32m  min_ac_off_s: "180"        # s: AC rests at least this long before restarting; also applies after boot[m
+[32m+[m[32m  fan_start_delta: "20.0"    # °F: outside must be this much colder than the room to START the fans[m
+[32m+[m[32m  fan_stop_delta: "15.0"     # °F: fans keep running while outside is at least this much colder[m
+[32m+[m[32m  probe_fault_ticks: "6"     # 5 s control ticks with no reading before a probe counts as failed (6 = 30 s)[m
+[32m+[m
+ # === ESPHome Core Configuration ===[m
+ esphome:[m
+   name: "cooler-monitor"[m
+[36m@@ -58,7 +67,7 @@[m [mesphome:[m
+   comment: "ui:cold Cooler controller"[m
+   project:[m
+     name: "jcamm3.cooler-monitor"[m
+[31m-    version: "2.1.0"[m
+[32m+[m[32m    version: "2.2.0"[m
+   platformio_options:[m
+     board_upload.maximum_size: 4194304[m
+   on_boot:[m
+[36m@@ -77,15 +86,6 @@[m [mesphome:[m
+       then:[m
+         # Set the clock from the RTC before Wi-Fi and SNTP are up.[m
+         - pcf8563.read_time: rtc_time[m
+[31m-    - priority: -100[m
+[31m-      then:[m
+[31m-        - if:[m
+[31m-            condition:[m
+[31m-              lambda: "return isnan(id(room_temp).state);"[m
+[31m-            then:[m
+[31m-              - switch.turn_off: heater[m
+[31m-              - switch.turn_off: ext_fans[m
+[31m-              - logger.log: "Sensor read failure on boot. Relays disabled."[m
+ [m
+ # === Hardware Details ===[m
+ esp32:[m
+[36m@@ -154,7 +154,7 @@[m [mglobals:[m
+   - id: deadband_state  # Manages the deadband logic to prevent rapid toggling.[m
+     type: bool[m
+     initial_value: 'false'[m
+[31m-  - id: manual_deadband_state  # NEW: Tracks if manual deadband is active[m
+[32m+[m[32m  - id: manual_deadband_state  # Tracks if manual deadband is active[m
+     type: bool[m
+     initial_value: 'false'[m
+   - id: freeze_recovery # Indicates if freeze recovery mode is active.[m
+[36m@@ -163,6 +163,18 @@[m [mglobals:[m
+   - id: probe_fault_alerted # A probe fault beep has sounded (reset when all probes read again).[m
+     type: bool[m
+     initial_value: 'false'[m
+[32m+[m[32m  - id: sensor_fault # Room or Fins probe has had no reading for probe_fault_ticks: heater and fans held off.[m
+[32m+[m[32m    type: bool[m
+[32m+[m[32m    initial_value: 'false'[m
+[32m+[m[32m  - id: sensor_fault_count # Consecutive control ticks with no Room or Fins reading.[m
+[32m+[m[32m    type: int[m
+[32m+[m[32m    initial_value: '0'[m
+[32m+[m[32m  - id: ext_fault_count # Consecutive control ticks with no Outside reading (alert only; fans just won't start).[m
+[32m+[m[32m    type: int[m
+[32m+[m[32m    initial_value: '0'[m
+[32m+[m[32m  - id: ac_last_change # millis() of the last Heater (AC) relay change; 0 = boot, so min_ac_off_s applies after boot.[m
+[32m+[m[32m    type: uint32_t[m
+[32m+[m[32m    initial_value: '0'[m
+ [m
+ # === Number Controls ===[m
+ number:[m
+[36m@@ -320,18 +332,12 @@[m [msensor:[m
+     update_interval: 5s[m
+     resolution: 9[m
+     filters:[m
+[31m-      - lambda: return x * (9.0/5.0) + 32.0; # Convert Celsius to Fahrenheit[m
+[31m-      - filter_out: nan[m
+[32m+[m[32m      # Drop the DS18B20 85 °C power-on-reset value (a 1-Wire glitch), then convert °C to °F.[m
+[32m+[m[32m      # A failed read (NaN) is passed through on purpose so the control loop can see a dead probe.[m
+[32m+[m[32m      - lambda: |-[m
+[32m+[m[32m          if (x == 85.0f) return {};[m
+[32m+[m[32m          return x * (9.0f / 5.0f) + 32.0f;[m
+     unit_of_measurement: "°F"[m
+[31m-    on_value_range:[m
+[31m-      - above: 125[m
+[31m-        then:[m
+[31m-          - logger.log:[m
+[31m-              level: ERROR[m
+[31m-              format: "Sensor reading too high! Value: %.2f"[m
+[31m-              args: [x][m
+[31m-          - delay: 30s[m
+[31m-          - logger.log: "Retrying sensor..."[m
+     web_server:[m
+       sorting_group_id: common_measurements[m
+       sorting_weight: 1[m
+[36m@@ -347,18 +353,12 @@[m [msensor:[m
+     update_interval: 5s[m
+     resolution: 9[m
+     filters:[m
+[31m-      - lambda: return x * (9.0/5.0) + 32.0; # Convert Celsius to Fahrenheit[m
+[31m-      - filter_out: nan[m
+[32m+[m[32m      # Drop the DS18B20 85 °C power-on-reset value (a 1-Wire glitch), then convert °C to °F.[m
+[32m+[m[32m      # A failed read (NaN) is passed through on purpose so the control loop can see a dead probe.[m
+[32m+[m[32m      - lambda: |-[m
+[32m+[m[32m          if (x == 85.0f) return {};[m
+[32m+[m[32m          return x * (9.0f / 5.0f) + 32.0f;[m
+     unit_of_measurement: "°F"[m
+[31m-    on_value_range:[m
+[31m-      - above: 125[m
+[31m-        then:[m
+[31m-          - logger.log:[m
+[31m-              level: ERROR[m
+[31m-              format: "Sensor reading too high! Value: %.2f"[m
+[31m-              args: [x][m
+[31m-          - delay: 30s[m
+[31m-          - logger.log: "Retrying sensor..."[m
+     web_server:[m
+       sorting_group_id: common_measurements[m
+       sorting_weight: 2[m
+[36m@@ -374,18 +374,12 @@[m [msensor:[m
+     update_interval: 5s[m
+     resolution: 9[m
+     filters:[m
+[31m-      - lambda: return x * (9.0/5.0) + 32.0; # Convert Celsius to Fahrenheit[m
+[31m-      - filter_out: nan[m
+[32m+[m[32m      # Drop the DS18B20 85 °C power-on-reset value (a 1-Wire glitch), then convert °C to °F.[m
+[32m+[m[32m      # A failed read (NaN) is passed through on purpose so the control loop can see a dead probe.[m
+[32m+[m[32m      - lambda: |-[m
+[32m+[m[32m          if (x == 85.0f) return {};[m
+[32m+[m[32m          return x * (9.0f / 5.0f) + 32.0f;[m
+     unit_of_measurement: "°F"[m
+[31m-    on_value_range:[m
+[31m-      - above: 125[m
+[31m-        then:[m
+[31m-          - logger.log:[m
+[31m-              level: ERROR[m
+[31m-              format: "Sensor reading too high! Value: %.2f"[m
+[31m-              args: [x][m
+[31m-          - delay: 30s[m
+[31m-          - logger.log: "Retrying sensor..."[m
+     web_server:[m
+       sorting_group_id: common_measurements[m
+       sorting_weight: 3[m
+[36m@@ -400,9 +394,12 @@[m [mswitch:[m
+     icon: "mdi:radiator"[m
+     restore_mode: ALWAYS_OFF[m
+     interlock: [ext_fans][m
+[32m+[m[32m    # Timestamp every real change (control loop, interlock or manual) for the AC minimum run/rest times.[m
+     on_turn_on:[m
+[32m+[m[32m      - lambda: "id(ac_last_change) = millis();"[m
+       - logger.log: "Heater (AC) Turned On!"[m
+     on_turn_off:[m
+[32m+[m[32m      - lambda: "id(ac_last_change) = millis();"[m
+       - logger.log: "Heater (AC) Turned Off!"[m
+     web_server:[m
+       sorting_group_id: common_controls[m
+[36m@@ -505,7 +502,10 @@[m [mscript:[m
+       - delay: 60s[m
+       - while:[m
+           condition:[m
+[31m-            lambda: "return id(fins_temp).state <= 32.0 + id(safety_margin).state;"[m
+[32m+[m[32m            # Stay in recovery while the fins are cold or have no reading (NaN would end it early).[m
+[32m+[m[32m            lambda: |-[m
+[32m+[m[32m              float f = id(fins_temp).state;[m
+[32m+[m[32m              return isnan(f) || f <= ${freeze_temp} + id(safety_margin).state;[m
+           then: # Logic to recover from fins freezing.[m
+             - delay: 60s[m
+       - lambda: |-[m
+[36m@@ -519,16 +519,18 @@[m [mtext_sensor:[m
+     id: currently_running[m
+     icon: "mdi:earth"[m
+     lambda: |-[m
+[31m-      if (id(manual_deadband_state)) {[m
+[32m+[m[32m      if (id(sensor_fault)) {[m
+[32m+[m[32m        return {"Sensor Fault"};[m
+[32m+[m[32m      } else if (id(manual_deadband_state)) {[m
+         return {"Manual Deadband"};[m
+[32m+[m[32m      } else if (id(freeze_recovery)) {[m
+[32m+[m[32m        return {"Freeze Recovery"};[m
+       } else if (id(heater).state) {[m
+         return {"AC"};[m
+       } else if (id(ext_fans).state) {[m
+         return {"Fans"};[m
+       } else if (id(deadband_state)) {[m
+         return {"Deadband"};[m
+[31m-      } else if (id(freeze_recovery)) {[m
+[31m-        return {"Freeze Recovery"};[m
+       } else {[m
+         return {"Off"};[m
+       }[m
+[36m@@ -537,33 +539,18 @@[m [mtext_sensor:[m
+       sorting_group_id: common_measurements[m
+   - platform: template[m
+     name: " Room Status"[m
+[31m-    id: pressure_status[m
+[32m+[m[32m    id: room_status[m
+     icon: "mdi:earth"[m
+     lambda: |-[m
+[31m-      float upper_threshold = id(target_temp).state + id(hysteresis_range).state;[m
+[31m-      float lower_threshold = id(target_temp).state - id(hysteresis_range).state;[m
+[31m-      float outside_temp = id(ext_temp).state;[m
+[31m-      float cooler_temp = id(room_temp).state;[m
+[31m-      bool is_ac_active = id(heater).state;[m
+[31m-      bool is_fan_active = id(ext_fans).state;[m
+[31m-      bool is_deadband_active = id(deadband_state);[m
+[31m-      bool is_freezing = id(fins_temp).state <= 32.0;[m
+[31m-      bool is_freeze_recovery_active = id(freeze_recovery);[m
+[31m-      bool is_ext_temp_cooling = outside_temp <= (cooler_temp - 20);[m
+[31m-      bool is_room_above_upper = cooler_temp > upper_threshold;[m
+[31m-      bool is_room_below_lower = cooler_temp <= lower_threshold;[m
+[31m-[m
+[31m-      if (is_ext_temp_cooling && is_room_above_upper && !is_freeze_recovery_active) {[m
+[31m-        return {"Ok"};[m
+[31m-      } else if (is_deadband_active && !is_freezing && id(room_temp).state >= upper_threshold && !is_freeze_recovery_active) {[m
+[31m-        return {"Above Target"};[m
+[31m-      } else if (!is_freezing && !is_deadband_active && id(room_temp).state > id(target_temp).state && !is_freeze_recovery_active) {[m
+[31m-        return {"Above Target"};[m
+[31m-      } else if (is_room_below_lower) {[m
+[31m-        return {"Below Target"};[m
+[31m-      } else {[m
+[31m-        return {"Ok"};[m
+[31m-      }[m
+[32m+[m[32m      // Where the room sits against the target band (target ± hysteresis).[m
+[32m+[m[32m      const float room = id(room_temp).state;[m
+[32m+[m[32m      if (id(sensor_fault)) return {"Sensor Fault"};[m
+[32m+[m[32m      if (isnan(room)) return {"Unknown"};[m
+[32m+[m[32m      const float target = id(target_temp).state;[m
+[32m+[m[32m      const float hyst = id(hysteresis_range).state;[m
+[32m+[m[32m      if (room > target + hyst) return {"Above Target"};[m
+[32m+[m[32m      if (room <= target - hyst) return {"Below Target"};[m
+[32m+[m[32m      return {"Ok"};[m
+     update_interval: 5s[m
+     web_server:[m
+       sorting_group_id: common_measurements[m
+[36m@@ -611,16 +598,18 @@[m [mdisplay:[m
+         lambda: |-[m
+           it.printf(it.get_width() / 2, 8, id(roboto_medium), TextAlign::TOP_CENTER, "Currently Running");[m
+           std::string status_text;[m
+[31m-          if (id(manual_deadband_state)) {[m
+[32m+[m[32m          if (id(sensor_fault)) {[m
+[32m+[m[32m            status_text = "PROBE FAULT";[m
+[32m+[m[32m          } else if (id(manual_deadband_state)) {[m
+             status_text = "MANUAL DB";[m
+[32m+[m[32m          } else if (id(freeze_recovery)) {[m
+[32m+[m[32m            status_text = "FREEZE";[m
+           } else if (id(heater).state) {[m
+             status_text = "AC";[m
+           } else if (id(ext_fans).state) {[m
+             status_text = "FANS";[m
+           } else if (id(deadband_state)) {[m
+             status_text = "DEADBAND";[m
+[31m-          } else if (id(freeze_recovery)) {[m
+[31m-            status_text = "FREEZE";[m
+           } else {[m
+             status_text = "OFF";[m
+           }[m
+[36m@@ -676,12 +665,13 @@[m [mdisplay:[m
+ [m
+ # === Main Logic ===[m
+ interval:[m
+[31m-  # Probe fault alert: one beep pattern when any probe stops reading,[m
+[31m-  # re-armed once all three read again.[m
+[32m+[m[32m  # Probe fault alert: one beep pattern when any probe has had no reading[m
+[32m+[m[32m  # for probe_fault_ticks (counted by the control loop), re-armed once all[m
+[32m+[m[32m  # three read again.[m
+   - interval: 30s[m
+     then:[m
+       - lambda: |-[m
+[31m-          bool fault = isnan(id(room_temp).state) || isnan(id(fins_temp).state) || isnan(id(ext_temp).state);[m
+[32m+[m[32m          bool fault = id(sensor_fault) || id(ext_fault_count) >= ${probe_fault_ticks};[m
+           if (!fault) { id(probe_fault_alerted) = false; return; }[m
+           if (id(probe_fault_alerted)) return;[m
+           id(probe_fault_alerted) = true;[m
+[36m@@ -694,66 +684,155 @@[m [minterval:[m
+   - interval: 5s[m
+     then:[m
+       - lambda: |-[m
+[31m-          float upper = id(target_temp).state + id(hysteresis_range).state;[m
+[31m-          float lower = id(target_temp).state - id(hysteresis_range).state;[m
+[31m-          float ext = id(ext_temp).state;[m
+[31m-          float room = id(room_temp).state;[m
+[31m-          float fins = id(fins_temp).state;[m
+[31m-[m
+[31m-          bool ac = id(heater).state;[m
+[31m-          bool fan = id(ext_fans).state;[m
+[31m-          bool deadband = id(deadband_state);[m
+[31m-          bool manual_deadband = id(manual_deadband_state);[m
+[31m-          bool recovery = id(freeze_recovery);[m
+[31m-          bool power = id(power_switch).state;[m
+[31m-          bool freezing = fins <= 32.0;[m
+[31m-[m
+[31m-          bool ext_cooling = ext <= (room - 20);[m
+[31m-          bool above_upper = room > upper;[m
+[31m-          bool below_lower = room <= lower;[m
+[31m-          bool above_target = room > id(target_temp).state;[m
+[31m-[m
+[31m-          if (power) {[m
+[31m-            if (manual_deadband) {[m
+[31m-              ESP_LOGW("logic", "Manual deadband override active — forcing heater and fans OFF.");[m
+[31m-              id(heater).turn_off();[m
+[31m-              id(ext_fans).turn_off();[m
+[31m-            } else {[m
+[31m-              // Trigger freeze recovery if fins are frozen and recovery not already running[m
+[31m-              if (freezing && !recovery) {[m
+[31m-                ESP_LOGW("logic", "Fins frozen — triggering freeze recovery script.");[m
+[31m-                id(freeze_recovery_script).execute();[m
+[31m-              }[m
+[31m-[m
+[31m-              if (ext_cooling && above_upper && !recovery) {[m
+[31m-                if (ac) {[m
+[31m-                  ESP_LOGD("logic", "FANS are on; turning off heater.");[m
+[31m-                  id(heater).turn_off();[m
+[31m-                }[m
+[31m-                id(ext_fans).turn_on();[m
+[31m-                ESP_LOGW("logic", "FANS are running.");[m
+[31m-              } else {[m
+[31m-                id(ext_fans).turn_off();[m
+[31m-              }[m
+[31m-[m
+[31m-              if (deadband && !freezing && room >= upper && !recovery && !fan) {[m
+[31m-                ESP_LOGW("logic", "Room above upper threshold; turning on heater (AC running). Deadband cleared.");[m
+[31m-                id(heater).turn_on();[m
+[31m-                id(deadband_state) = 0;[m
+[31m-              } else if (!freezing && !deadband && above_target && !recovery && !fan) {[m
+[31m-                ESP_LOGW("logic", "Room above target; keeping heater on (AC running).");[m
+[31m-                id(heater).turn_on();[m
+[31m-              } else if (below_lower) {[m
+[31m-                ESP_LOGW("logic", "Room below lower threshold; turning off heater and AC. Deadband entered.");[m
+[31m-                id(heater).turn_off();[m
+[31m-                id(deadband_state) = 1;[m
+[31m-                id(ext_fans).turn_off();[m
+[31m-              }[m
+[32m+[m[32m          // Control state machine. Priority (highest first):[m
+[32m+[m[32m          //   1. Power off        -> heater and fans off[m
+[32m+[m[32m          //   2. Probe fault      -> heater and fans off (Room or Fins no reading for ${probe_fault_ticks} ticks)[m
+[32m+[m[32m          //   3. Manual deadband  -> heater and fans off[m
+[32m+[m[32m          //   4. Freeze recovery  -> heater and fans off until fins > ${freeze_temp} + margin[m
+[32m+[m[32m          //   5. Band control     -> cool with outside-air fans or the AC between the lower and upper thresholds[m
+[32m+[m[32m          // Relay states are read live from the switches, so no decision uses a stale snapshot.[m
+[32m+[m[32m          const uint32_t now = millis();[m
+[32m+[m[32m          const float room = id(room_temp).state;[m
+[32m+[m[32m          const float fins = id(fins_temp).state;[m
+[32m+[m[32m          const float ext = id(ext_temp).state;[m
+[32m+[m[32m          const float target = id(target_temp).state;[m
+[32m+[m[32m          const float hyst = id(hysteresis_range).state;[m
+[32m+[m[32m          const float upper = target + hyst;[m
+[32m+[m[32m          const float lower = target - hyst;[m
+[32m+[m
+[32m+[m[32m          // Seconds since the Heater (AC) relay last changed.[m
+[32m+[m[32m          auto ac_since_s = [&]() -> uint32_t { return (now - id(ac_last_change)) / 1000; };[m
+[32m+[m
+[32m+[m[32m          // Start the AC (bias-resistor relay) once it has rested min_ac_off_s; the interlock drops the fans.[m
+[32m+[m[32m          auto ac_on = [&]() {[m
+[32m+[m[32m            if (id(heater).state) return;[m
+[32m+[m[32m            if (ac_since_s() < ${min_ac_off_s}) {[m
+[32m+[m[32m              ESP_LOGD("logic", "AC start waiting: off %us of ${min_ac_off_s}s.", ac_since_s());[m
+[32m+[m[32m              return;[m
+             }[m
+[31m-          } else {[m
+[31m-            ESP_LOGW("logic", "Power is off. System is not running.");[m
+[32m+[m[32m            ESP_LOGI("logic", "Starting AC (room %.1f°F).", room);[m
+[32m+[m[32m            id(heater).turn_on();[m
+[32m+[m[32m          };[m
+[32m+[m
+[32m+[m[32m          // Stop the AC. A normal stop waits for min_ac_on_s; force (safety stops) is immediate.[m
+[32m+[m[32m          // Returns true once the AC is off.[m
+[32m+[m[32m          auto ac_off = [&](bool force) -> bool {[m
+[32m+[m[32m            if (!id(heater).state) return true;[m
+[32m+[m[32m            if (!force && ac_since_s() < ${min_ac_on_s}) {[m
+[32m+[m[32m              ESP_LOGD("logic", "AC stop waiting: on %us of ${min_ac_on_s}s.", ac_since_s());[m
+[32m+[m[32m              return false;[m
+[32m+[m[32m            }[m
+[32m+[m[32m            ESP_LOGI("logic", "Stopping AC (room %.1f°F).", room);[m
+             id(heater).turn_off();[m
+[31m-            id(deadband_state) = 0;[m
+[31m-            id(manual_deadband_state) = 0;[m
+[32m+[m[32m            return true;[m
+[32m+[m[32m          };[m
+[32m+[m
+[32m+[m[32m          auto fans_on = [&]() {[m
+[32m+[m[32m            if (id(ext_fans).state) return;[m
+[32m+[m[32m            ESP_LOGI("logic", "Starting outside-air fans (room %.1f°F, outside %.1f°F).", room, ext);[m
+[32m+[m[32m            id(ext_fans).turn_on();[m
+[32m+[m[32m          };[m
+[32m+[m
+[32m+[m[32m          auto fans_off = [&]() {[m
+[32m+[m[32m            if (!id(ext_fans).state) return;[m
+[32m+[m[32m            ESP_LOGI("logic", "Stopping outside-air fans (room %.1f°F, outside %.1f°F).", room, ext);[m
+             id(ext_fans).turn_off();[m
+[32m+[m[32m          };[m
+[32m+[m
+[32m+[m[32m          auto all_off = [&]() {[m
+[32m+[m[32m            fans_off();[m
+[32m+[m[32m            ac_off(true);[m
+[32m+[m[32m          };[m
+[32m+[m
+[32m+[m[32m          // Probe health is counted every tick, even when switched off, so the alert and display stay right.[m
+[32m+[m[32m          const bool bad_read = isnan(room) || isnan(fins);[m
+[32m+[m[32m          if (bad_read) {[m
+[32m+[m[32m            if (id(sensor_fault_count) < 1000) id(sensor_fault_count) += 1;[m
+[32m+[m[32m          } else {[m
+[32m+[m[32m            id(sensor_fault_count) = 0;[m
+[32m+[m[32m          }[m
+[32m+[m[32m          if (isnan(ext)) {[m
+[32m+[m[32m            if (id(ext_fault_count) < 1000) id(ext_fault_count) += 1;[m
+[32m+[m[32m          } else {[m
+[32m+[m[32m            id(ext_fault_count) = 0;[m
+[32m+[m[32m          }[m
+[32m+[m[32m          const bool fault = id(sensor_fault_count) >= ${probe_fault_ticks};[m
+[32m+[m[32m          if (fault != id(sensor_fault)) {[m
+[32m+[m[32m            if (fault) {[m
+[32m+[m[32m              ESP_LOGE("logic", "Probe fault: Room=%.1f Fins=%.1f. Heater and fans held OFF.", room, fins);[m
+[32m+[m[32m            } else {[m
+[32m+[m[32m              ESP_LOGW("logic", "Probe fault cleared; resuming control.");[m
+[32m+[m[32m            }[m
+[32m+[m[32m            id(sensor_fault) = fault;[m
+[32m+[m[32m          }[m
+[32m+[m
+[32m+[m[32m          // 1. Power off[m
+[32m+[m[32m          if (!id(power_switch).state) {[m
+[32m+[m[32m            all_off();[m
+[32m+[m[32m            id(deadband_state) = false;[m
+[32m+[m[32m            id(manual_deadband_state) = false;[m
+[32m+[m[32m            return;[m
+[32m+[m[32m          }[m
+[32m+[m
+[32m+[m[32m          // 2. Probe fault. A single missed reading holds the current state; a sustained one fails safe.[m
+[32m+[m[32m          if (fault) {[m
+[32m+[m[32m            all_off();[m
+[32m+[m[32m            return;[m
+[32m+[m[32m          }[m
+[32m+[m[32m          if (bad_read) return;[m
+[32m+[m
+[32m+[m[32m          // 3. Manual deadband[m
+[32m+[m[32m          if (id(manual_deadband_state)) {[m
+[32m+[m[32m            all_off();[m
+[32m+[m[32m            return;[m
+[32m+[m[32m          }[m
+[32m+[m
+[32m+[m[32m          // 4. Freeze protection (the script clears freeze_recovery once the fins warm up)[m
+[32m+[m[32m          if (fins <= ${freeze_temp} && !id(freeze_recovery)) {[m
+[32m+[m[32m            ESP_LOGW("logic", "Fins at %.1f°F: starting freeze recovery.", fins);[m
+[32m+[m[32m            id(freeze_recovery_script).execute();[m
+[32m+[m[32m          }[m
+[32m+[m[32m          if (id(freeze_recovery)) {[m
+[32m+[m[32m            all_off();[m
+[32m+[m[32m            return;[m
+[32m+[m[32m          }[m
+[32m+[m
+[32m+[m[32m          // 5. Band control[m
+[32m+[m[32m          const bool have_ext = !isnan(ext);[m
+[32m+[m[32m          const bool fans_can_start = have_ext && ext <= room - ${fan_start_delta};[m
+[32m+[m[32m          const bool fans_can_continue = have_ext && ext <= room - ${fan_stop_delta};[m
+[32m+[m
+[32m+[m[32m          // Deadband: stay idle until the room climbs back to the upper threshold.[m
+[32m+[m[32m          if (id(deadband_state)) {[m
+[32m+[m[32m            if (room < upper) return;[m
+[32m+[m[32m            ESP_LOGI("logic", "Room %.1f°F reached upper threshold %.1f°F; leaving deadband.", room, upper);[m
+[32m+[m[32m            id(deadband_state) = false;[m
+[32m+[m[32m          }[m
+[32m+[m
+[32m+[m[32m          const bool ac = id(heater).state;[m
+[32m+[m[32m          const bool fan = id(ext_fans).state;[m
+[32m+[m
+[32m+[m[32m          if (room <= lower) {[m
+[32m+[m[32m            // Satisfied: stop cooling and enter deadband (after the AC minimum run time, if it is running).[m
+[32m+[m[32m            fans_off();[m
+[32m+[m[32m            if (ac_off(false)) {[m
+[32m+[m[32m              ESP_LOGI("logic", "Room %.1f°F at lower threshold %.1f°F; entering deadband.", room, lower);[m
+[32m+[m[32m              id(deadband_state) = true;[m
+[32m+[m[32m            }[m
+[32m+[m[32m          } else if (fan) {[m
+[32m+[m[32m            // Fans cool down to the lower threshold while the outside air stays cold enough.[m
+[32m+[m[32m            if (!fans_can_continue) {[m
+[32m+[m[32m              fans_off();[m
+[32m+[m[32m              if (room > target) ac_on();[m
+[32m+[m[32m            }[m
+[32m+[m[32m          } else if (ac) {[m
+[32m+[m[32m            // Hand over from the AC to free outside-air cooling when the room is high and it is cold outside.[m
+[32m+[m[32m            if (fans_can_start && room > upper && ac_off(false)) fans_on();[m
+[32m+[m[32m          } else if (room > target) {[m
+[32m+[m[32m            // Idle and warm: free outside-air cooling if it is cold enough, otherwise the AC.[m
+[32m+[m[32m            if (fans_can_start) {[m
+[32m+[m[32m              fans_on();[m
+[32m+[m[32m            } else {[m
+[32m+[m[32m              ac_on();[m
+[32m+[m[32m            }[m
+           }[m

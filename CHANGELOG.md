@@ -2,6 +2,30 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.2.0 — 2026-12-12
+
+### Fixed
+- **Fan/AC relay glitch:** the control loop read the fan relay once at the start of each 5 s check. On the check where the fans started, the AC was turned on in the same pass and the interlock shut the fans straight off. The loop now reads the relays live and decides one mode per check.
+- **Dead probes went unnoticed:** `filter_out: nan` kept a failed probe's last good value, so control ran on a stale reading and the probe-fault alert could only sound before the first reading after boot. Failed reads now pass through. After 30 s with no Room or Fins reading, the heater and fans are held off, Currently Running and Room Status show **Sensor Fault**, and the OLED shows **PROBE FAULT**. A single missed reading holds the current state. An Outside probe with no reading sounds the alert but doesn't stop control; the fans just won't start.
+- The DS18B20 85 °C power-on-reset value is discarded instead of being used.
+- Freeze recovery no longer ends early when the fins probe has no reading.
+- Currently Running and OLED page 2 show Freeze Recovery ahead of AC, Fans and Deadband (it was hidden behind Deadband).
+
+### Added
+- **Compressor protection:** the AC runs at least 120 s before a normal stop and rests at least 180 s before restarting, including after every boot. Safety stops are immediate.
+- **Outside-air fan hysteresis:** fans start at outside ≤ room − 20 °F and keep running while outside ≤ room − 15 °F. Fans now cool down to the lower threshold (into deadband) instead of stopping at the upper threshold and handing over to the AC.
+- `substitutions:` block with the control tunables (freeze temperature, AC minimum run and rest times, fan deltas, probe-fault delay).
+
+### Removed
+- The boot check for a missing room reading (it ran before the first reading, and the relays already start off) and the "reading above 125 °F" handlers (they only logged).
+
+### Changed
+- Room Status is now Above Target / Ok / Below Target against the `target ± hysteresis` band, plus Sensor Fault and Unknown. Its id changed from `pressure_status` to `room_status`; the entity name is unchanged.
+- The control loop logs only when something changes.
+
+### Upgrading
+- Flash over the air as usual. Expect the AC to wait 3 minutes after the restart before it starts.
+
 ## v2.1.0 — 2026-12-11
 
 ### Changed
