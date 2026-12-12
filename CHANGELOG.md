@@ -2,6 +2,15 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.4.0 — 2026-12-12
+
+### Added
+- **Sensor Fault** (problem) in Measurements: on when a temperature probe has had no reading for 30 s. The control loop already held the heater and fans off and beeped; this makes the fault visible in Home Assistant.
+- `rtttl_play` action: Home Assistant can play any RTTTL tune on the buzzer.
+
+### Changed
+- Wi-Fi `reboot_timeout: 0s`: the cooler no longer reboots (and resets its relays) after 15 minutes without Wi-Fi. Needs esphome-common v2.5.0 for the matching Home Assistant setting.
+
 ## v2.3.1 — 2026-12-12
 
 ### Changed

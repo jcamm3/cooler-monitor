@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.3.1
+#  Version:           2.4.0
 #  Author:            John Camm
 #  Last Updated:      2026-12-12
 #**************************************************************
@@ -67,7 +67,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.3.1"
+    version: "2.4.0"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -103,6 +103,15 @@ logger:
 api:
   encryption:
     key: !secret cooler_monitor__encryption_key
+  actions:
+    # Lets Home Assistant play any RTTTL tune on the buzzer.
+    - action: rtttl_play
+      variables:
+        song_str: string
+      then:
+        - rtttl.play:
+            id: buzzer_rtttl
+            rtttl: !lambda 'return song_str;'
 
 ota:
   - platform: esphome
@@ -116,6 +125,9 @@ wifi:
   ap:
     ssid: "Cooler Fallback Hotspot"
     password: !secret wifi_ap_password
+  # 0s = never reboot on Wi-Fi loss: a reboot resets the outputs, and the control
+  # logic runs on its own without the network.
+  reboot_timeout: 0s
 
 captive_portal:
 
@@ -282,6 +294,17 @@ binary_sensor:
       } else {
         return false;
       }
+    web_server:
+      sorting_group_id: common_measurements
+  # A temperature probe has had no reading for probe_fault_ticks (30 s). Room or
+  # Fins failing holds the heater and fans off; Outside failing stops the fans.
+  - platform: template
+    name: "Sensor Fault"
+    id: sensor_fault_alert
+    device_class: problem
+    icon: "mdi:thermometer-alert"
+    lambda: |-
+      return id(sensor_fault) || id(ext_fault_count) >= ${probe_fault_ticks};
     web_server:
       sorting_group_id: common_measurements
   # Expansion board user button (D1): short press wakes the display and
