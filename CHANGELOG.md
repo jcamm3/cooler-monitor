@@ -2,6 +2,15 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.6.0 — 2026-12-12
+
+### Added
+- New **Alerts** group on the web page, with Sensor Fault (moved from Measurements) and three new alerts, each beeping when Alert Sounds is on:
+  - **Room Too Warm**: above Target Temperature + **Room Too Warm Margin** (default 5 °F) for 30 minutes (door left open, or the AC cannot keep up).
+  - **Room Too Cold**: below **Room Too Cold** (default 32 °F) for 10 minutes (produce can freeze; the AC or bias heater may be stuck on).
+  - **AC Not Cooling**: the AC has been called for 15 minutes but the fins are not at least 5 °F colder than the room (failed, iced over, or no power). Catches a failed AC before the room warms up.
+- All three stay clear during a Sensor Fault and while the Power Switch is off.
+
 ## v2.5.0 — 2026-12-12
 
 ### Changed

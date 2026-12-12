@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.5.0
+#  Version:           2.6.0
 #  Author:            John Camm
 #  Last Updated:      2026-12-12
 #**************************************************************
@@ -67,7 +67,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.5.0"
+    version: "2.6.0"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -140,6 +140,10 @@ packages:
 # Web page groups: the core groups from common/system.yaml.
 web_server:
   log: true
+  sorting_groups:
+    # Device groups, placed between the core groups from common/system.yaml
+    # (Measurements 10, Controls 20, Settings 30, Device 40, Board I/O 45, Diagnostics 50).
+    - { id: alerts, name: "Alerts", sorting_weight: 15 }
 
 # === Time ===
 time:
@@ -191,6 +195,33 @@ globals:
 
 # === Number Controls ===
 number:
+  # --- Alert settings ---
+  - platform: template
+    name: "Room Too Warm Margin (°F)"     # Room Too Warm: above Target + this for 30 min
+    id: too_warm_margin
+    unit_of_measurement: "°F"
+    icon: "mdi:thermometer-chevron-up"
+    optimistic: true
+    min_value: 2
+    max_value: 20
+    step: 1
+    initial_value: 5
+    restore_value: true
+    web_server:
+      sorting_group_id: alerts
+  - platform: template
+    name: "Room Too Cold (°F)"            # Room Too Cold: below this for 10 min
+    id: too_cold_limit
+    unit_of_measurement: "°F"
+    icon: "mdi:thermometer-chevron-down"
+    optimistic: true
+    min_value: 25
+    max_value: 40
+    step: 1
+    initial_value: 32
+    restore_value: true
+    web_server:
+      sorting_group_id: alerts
   - platform: template
     name: "Target Temperature" # Target room temperature.
     id: target_temp
@@ -307,7 +338,92 @@ binary_sensor:
     lambda: |-
       return id(sensor_fault) || id(ext_fault_count) >= ${probe_fault_ticks};
     web_server:
-      sorting_group_id: common_measurements
+      sorting_group_id: alerts
+  # The room has been above Target + Room Too Warm Margin for 30 minutes: door left
+  # open, or the AC cannot keep up. Clears 1 °F below that line.
+  - platform: template
+    name: "Room Too Warm"
+    id: room_too_warm
+    device_class: problem
+    icon: "mdi:thermometer-high"
+    lambda: |-
+      if (!id(power_switch).state || id(sensor_fault)) return false;
+      float r = id(room_temp).state, lim = id(target_temp).state + id(too_warm_margin).state;
+      if (std::isnan(r) || std::isnan(lim)) return false;
+      return id(room_too_warm).state ? r > lim - 1.0f : r > lim;
+    filters:
+      - delayed_on: 30min
+    on_press:
+      - logger.log:
+          level: WARN
+          format: "Room too warm: %.1f °F (alert above %.1f °F)"
+          args: ['id(room_temp).state', 'id(target_temp).state + id(too_warm_margin).state']
+      - if:
+          condition:
+            switch.is_on: alert_sounds
+          then:
+            - rtttl.play:
+                id: buzzer_rtttl
+                rtttl: "warm:d=8,o=6,b=140:e,c,e,c"
+    web_server:
+      sorting_group_id: alerts
+  # The room has been below Room Too Cold for 10 minutes: produce can freeze. The AC
+  # or its bias heater may be stuck on. Clears 1 °F above the setting.
+  - platform: template
+    name: "Room Too Cold"
+    id: room_too_cold
+    device_class: problem
+    icon: "mdi:snowflake-alert"
+    lambda: |-
+      if (!id(power_switch).state || id(sensor_fault)) return false;
+      float r = id(room_temp).state, lim = id(too_cold_limit).state;
+      if (std::isnan(r) || std::isnan(lim)) return false;
+      return id(room_too_cold).state ? r < lim + 1.0f : r < lim;
+    filters:
+      - delayed_on: 10min
+    on_press:
+      - logger.log:
+          level: WARN
+          format: "Room too cold: %.1f °F (alert below %.0f °F)"
+          args: ['id(room_temp).state', 'id(too_cold_limit).state']
+      - if:
+          condition:
+            switch.is_on: alert_sounds
+          then:
+            - rtttl.play:
+                id: buzzer_rtttl
+                rtttl: "cold:d=8,o=5,b=140:c,e,c,e"
+    web_server:
+      sorting_group_id: alerts
+  # The AC has been called for 15 minutes but the fins are not at least 5 °F colder
+  # than the room: the AC is not cooling (failed, iced over, or not getting power).
+  # Catches a failed AC long before the room warms up.
+  - platform: template
+    name: "AC Not Cooling"
+    id: ac_not_cooling
+    device_class: problem
+    icon: "mdi:air-conditioner"
+    lambda: |-
+      if (!id(power_switch).state || id(sensor_fault) || !id(heater).state) return false;
+      float r = id(room_temp).state, f = id(fins_temp).state;
+      if (std::isnan(r) || std::isnan(f)) return false;
+      return f > r - 5.0f;
+    filters:
+      - delayed_on: 15min
+    on_press:
+      - logger.log:
+          level: WARN
+          format: "AC not cooling: fins %.1f °F, room %.1f °F after 15 min of AC"
+          args: ['id(fins_temp).state', 'id(room_temp).state']
+      - if:
+          condition:
+            switch.is_on: alert_sounds
+          then:
+            - rtttl.play:
+                id: buzzer_rtttl
+                rtttl: "ac:d=4,o=5,b=100:c,p,c,p,c"
+    web_server:
+      sorting_group_id: alerts
   # Expansion board user button (D1): short press wakes the display and
   # shows the next page; hold 3 s to toggle the Power Switch.
   - platform: gpio
