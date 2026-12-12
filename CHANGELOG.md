@@ -2,6 +2,11 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.3.1 — 2026-12-12
+
+### Changed
+- Web page: **Power Switch** moved from the Device group to the top of the Controls group.
+
 ## v2.3.0 — 2026-12-12
 
 ### Added

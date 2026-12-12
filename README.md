@@ -2,7 +2,7 @@
 
 Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Three DS18B20 probes (room, fins, outside) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.
 
-**Version 2.3.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
+**Version 2.3.1** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ## Features
 
