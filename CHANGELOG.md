@@ -2,6 +2,18 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.8.0 — 2026-12-13
+
+### Changed
+- **Relays now on an XL9535-K2V5 4-channel I2C relay board** instead of two GPIO relays. The board shares the expansion board's I2C bus with the OLED and RTC, at address 0x20: relay A0 is Heater (AC) and relay A1 is External Fans. Relays A2 and A3 are spare. D6 and D7 are free.
+- The I2C bus is scanned at boot, so the log shows the relay board's address (with the OLED at 0x3C and the RTC at 0x51).
+
+### Upgrading
+- Rewire the relays as described under **Wiring → Relay board** in the README, and check the I2C voltage before connecting.
+- If the relay board's address jumpers aren't all at GND, set `address:` under `xl9535:` to match.
+- Before reconnecting the AC and fans, check that both relays are off at boot and that each switch clicks its own relay. If the relays are on at boot, set `inverted: true` on both relay pins.
+- The entities are unchanged.
+
 ## v2.7.0 — 2026-12-12
 
 ### Changed

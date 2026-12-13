@@ -32,7 +32,7 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 | Microcontroller | Seeed Studio XIAO ESP32-C6 (built-in antenna) |
 | Carrier | Seeed Studio Expansion Board Base for XIAO: SSD1306 OLED 128×64, PCF8563 RTC, passive buzzer, user button |
 | Temperature Sensors | DS18B20 Dallas 1-Wire × 3 (Room, Fins, Outside), 4.7 kΩ pull-up to 3.3 V |
-| Relay Board | 2-Channel GPIO relay (Heater AC + External Fans) |
+| Relay Board | XL9535-K2V5 4-channel I2C relay board (5 V, 10 A contacts), I2C address 0x20: relay A0 = Heater (AC), A1 = External Fans, A2/A3 spare |
 | AC Sensor Bias Resistors | 2× 10Ω 5W Axial Ceramic Cement resistors wired in parallel (5Ω / 5W combined), powered by 5V DC, switched by the Heater (AC) Relay |
 
 ## Wiring
@@ -40,14 +40,26 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 | Signal | XIAO pin | GPIO | Where on the expansion board |
 |---|---|---|---|
 | 1-Wire Bus (DS18B20) | D0 | GPIO0 | Grove A0/D0 port |
-| Heater (AC) Relay | D6 | GPIO16 | Grove UART port |
-| External Fans Relay | D7 | GPIO17 | Grove UART port |
 | User button | D1 | GPIO1 | on board |
 | Buzzer | D3 (A3) | GPIO21 | on board |
-| I2C SDA / SCL (OLED, RTC) | D4 / D5 | GPIO22 / GPIO23 | on board |
+| I2C SDA / SCL (OLED, RTC, relay board) | D4 / D5 | GPIO22 / GPIO23 | on board; relay board on a Grove IIC port's SDA-4 / SCL-5 pins |
 | Status LED | — | GPIO15 | on the XIAO |
 
 Fit a CR1220 coin cell in the expansion board so the RTC keeps time through power cuts.
+
+### Relay board
+
+| Relay board | Expansion board |
+|---|---|
+| SDA | SDA-4 (Grove IIC port) |
+| SCL | SCL-5 (Grove IIC port) |
+| GND | GND |
+| VCC (5 V) | 5V on the right-hand header |
+
+- Use the PH2.0-to-Dupont lead that comes with the relay board. Its 4-pin connector is the same size as a Grove connector, but the pins are in a different order, so a Grove cable would cross the wires.
+- **Check the I2C voltage before connecting it.** Power the relay board from 5 V alone and measure SDA to GND. At about 3.3 V or less it is safe to connect. At about 5 V, its pull-ups would put 5 V on the XIAO, OLED and RTC: run the relay board's logic side from 3.3 V with the relays on their own 5 V (if the board has a separate input), or fit an I2C level shifter.
+- The A0, A1 and A2 address jumpers set the I2C address (all to GND = 0x20). If you change them, change `address:` under `xl9535:` to match. The boot log lists every I2C address found.
+- At first power-up, with the AC and fans disconnected, check that both relays are off and that each one clicks for its own switch. If both relays are on at boot, the board is low-trigger: set `inverted: true` on both relay pins.
 
 ## Getting Started
 

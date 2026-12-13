@@ -2,9 +2,9 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.7.0
+#  Version:           2.8.0
 #  Author:            John Camm
-#  Last Updated:      2026-12-12
+#  Last Updated:      2026-12-13
 #**************************************************************
 #  DESCRIPTION
 #    Controls temperature in a cold storage room using a heater
@@ -21,7 +21,8 @@
 #  - Expansion Board Base for XIAO: SSD1306 128x64 OLED (I2C 0x3C),
 #    PCF8563 RTC (I2C 0x51), passive buzzer, user button
 #  - Temperature Sensors: DS18B20 1-Wire (Room, Fins, Outside)
-#  - GPIO Relays: Heater (AC) and Outside Fans
+#  - Relays: XL9535-K2V5 4-channel I2C relay board (XL9535 expander,
+#    I2C 0x20): relay A0 = Heater (AC), A1 = Outside Fans, A2/A3 spare
 #
 #**************************************************************
 #  SENSOR SPECIFICATIONS
@@ -39,10 +40,10 @@
 #  - D0  / GPIO0:  1-Wire Bus (DS18B20), Grove A0/D0 port, 4.7k pull-up
 #  - D1  / GPIO1:  User button (expansion board)
 #  - D3  / GPIO21: Passive buzzer (expansion board, A3)
-#  - D4  / GPIO22: I2C SDA (OLED, RTC)
-#  - D5  / GPIO23: I2C SCL (OLED, RTC)
-#  - D6  / GPIO16: Heater (AC) Relay Output, Grove UART port
-#  - D7  / GPIO17: Outside Fans Relay Output, Grove UART port
+#  - D4  / GPIO22: I2C SDA (OLED, RTC, relay board)
+#  - D5  / GPIO23: I2C SCL (OLED, RTC, relay board)
+#  - D6  / GPIO16: free (was the Heater (AC) relay before 2.8.0)
+#  - D7  / GPIO17: free (was the Outside Fans relay before 2.8.0)
 #  -       GPIO15: XIAO user LED (active low)
 #  -       GPIO3:  RF switch power (low = on)
 #  -       GPIO14: Antenna select (low = built-in)
@@ -67,7 +68,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.7.0"
+    version: "2.8.0"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -270,11 +271,20 @@ one_wire:
 
 # === i2c Sensors ===
 i2c:
-  sda: GPIO22   # D4 (expansion board OLED and RTC)
+  sda: GPIO22   # D4 (expansion board OLED and RTC, relay board)
   scl: GPIO23   # D5
-  scan: false
+  scan: true    # logs every address found at boot: expect 0x20 (relays), 0x3C (OLED), 0x51 (RTC)
   id: bus_a
   frequency: 400kHz
+
+# === Relay Board ===
+# XL9535-K2V5: 4 relays driven by an XL9535 I2C I/O expander. Address
+# 0x20 = A0, A1 and A2 jumpers all to GND (0x20-0x27 selectable).
+# Relay A0 = expander pin 0 (Heater/AC), A1 = pin 1 (Outside Fans).
+xl9535:
+  - id: relay_board
+    i2c_id: bus_a
+    address: 0x20
 
 # === LED and Buzzer Outputs ===
 output:
@@ -528,7 +538,11 @@ sensor:
 # === Switches ===
 switch:
   - platform: gpio
-    pin: GPIO16        # D6, Grove UART port
+    pin:
+      xl9535: relay_board
+      number: 0        # relay A0
+      mode: output
+      inverted: false  # set true if the relay clicks ON at boot (low-trigger board)
     id: heater
     name: "Heater (AC)"
     icon: "mdi:radiator"
@@ -544,7 +558,11 @@ switch:
     web_server:
       sorting_group_id: common_controls
   - platform: gpio
-    pin: GPIO17        # D7, Grove UART port
+    pin:
+      xl9535: relay_board
+      number: 1        # relay A1
+      mode: output
+      inverted: false  # keep the same as the heater relay
     id: ext_fans
     name: "External Fans"
     icon: "mdi:fan"
