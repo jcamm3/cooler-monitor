@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.8.0
+#  Version:           2.10.0
 #  Author:            John Camm
 #  Last Updated:      2026-12-13
 #**************************************************************
@@ -60,6 +60,9 @@ substitutions:
   fan_start_delta: "20.0"    # °F: outside must be this much colder than the room to START the fans
   fan_stop_delta: "15.0"     # °F: fans keep running while outside is at least this much colder
   probe_fault_ticks: "6"     # 5 s control ticks with no reading before a probe counts as failed (6 = 30 s)
+  relay_fault_ticks: "3"     # 5 s checks the relay board must miss in a row before Relay Fault (3 = 15 s)
+  relay_active_low: "false"  # "true" if the relay board turns a relay ON with a LOW output (relays on at boot)
+  test_mode_alert_group: alerts   # common/test_mode.yaml: put "Test Mode On" with the other alerts
 
 # === ESPHome Core Configuration ===
 esphome:
@@ -68,7 +71,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.8.0"
+    version: "2.10.0"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -136,6 +139,7 @@ packages:
   web_ui: !include common/web_ui.yaml
   system: !include common/system.yaml
   power: !include common/power.yaml
+  test_mode: !include common/test_mode.yaml
 
 # === Web Server ===
 # Web page groups: the core groups from common/system.yaml.
@@ -188,6 +192,24 @@ globals:
     type: int
     initial_value: '0'
   - id: ext_fault_count # Consecutive control ticks with no Outside reading (alert only; fans just won't start).
+    type: int
+    initial_value: '0'
+  - id: ctl_room # Readings the control loop used last (simulated ones in Test Mode: Simulated Readings).
+    type: float
+    initial_value: 'NAN'
+  - id: ctl_fins
+    type: float
+    initial_value: 'NAN'
+  - id: ctl_ext
+    type: float
+    initial_value: 'NAN'
+  - id: relay_test_running # The Relay Click Test is pulsing the relays (the AC rest guard lets it through).
+    type: bool
+    initial_value: 'false'
+  - id: relay_fault # The relay board has not answered on I2C for relay_fault_ticks checks.
+    type: bool
+    initial_value: 'false'
+  - id: relay_fault_count # Consecutive relay board checks with no answer.
     type: int
     initial_value: '0'
   - id: ac_last_change # millis() of the last Heater (AC) relay change; 0 = boot, so min_ac_off_s applies after boot.
@@ -263,6 +285,52 @@ number:
     web_server:
       sorting_group_id: common_settings
 
+  # --- Test Mode: Simulated Readings (used only while Test Mode is Simulated Readings) ---
+  - platform: template
+    name: "Simulated Room"
+    id: test_room
+    unit_of_measurement: "°F"
+    icon: "mdi:thermometer"
+    optimistic: true
+    min_value: -20
+    max_value: 120
+    step: 0.5
+    initial_value: 40
+    restore_value: false
+    mode: box
+    web_server:
+      sorting_group_id: test
+      sorting_weight: 10
+  - platform: template
+    name: "Simulated Fins"
+    id: test_fins
+    unit_of_measurement: "°F"
+    icon: "mdi:thermometer-low"
+    optimistic: true
+    min_value: -20
+    max_value: 120
+    step: 0.5
+    initial_value: 38
+    restore_value: false
+    mode: box
+    web_server:
+      sorting_group_id: test
+      sorting_weight: 11
+  - platform: template
+    name: "Simulated Outside"
+    id: test_ext
+    unit_of_measurement: "°F"
+    icon: "mdi:thermometer-lines"
+    optimistic: true
+    min_value: -20
+    max_value: 120
+    step: 0.5
+    initial_value: 60
+    restore_value: false
+    mode: box
+    web_server:
+      sorting_group_id: test
+      sorting_weight: 12
 # === 1-Wire Sensors ===
 one_wire:
   - platform: gpio
@@ -349,6 +417,33 @@ binary_sensor:
       return id(sensor_fault) || id(ext_fault_count) >= ${probe_fault_ticks};
     web_server:
       sorting_group_id: alerts
+  # The relay board has not answered on I2C for relay_fault_ticks checks (15 s):
+  # loose or unpowered I2C lead, or a failed board. The relays stay where they were
+  # last set, so the AC or fans may be stuck on or off until it answers again.
+  - platform: template
+    name: "Relay Fault"
+    id: relay_fault_alert
+    device_class: problem
+    icon: "mdi:electric-switch"
+    lambda: |-
+      return id(relay_fault);
+    on_press:
+      - logger.log:
+          level: ERROR
+          format: "Relay board not answering on I2C: the relays may be stuck on or off."
+      - if:
+          condition:
+            switch.is_on: alert_sounds
+          then:
+            - rtttl.play:
+                id: buzzer_rtttl
+                rtttl: "relay:d=8,o=5,b=120:a,c6,a,c6,a,c6"
+    on_release:
+      - logger.log:
+          level: WARN
+          format: "Relay board answering again."
+    web_server:
+      sorting_group_id: alerts
   # The room has been above Target + Room Too Warm Margin for 30 minutes: door left
   # open, or the AC cannot keep up. Clears 1 °F below that line.
   - platform: template
@@ -357,7 +452,7 @@ binary_sensor:
     device_class: problem
     icon: "mdi:thermometer-high"
     lambda: |-
-      if (!id(power_switch).state || id(sensor_fault)) return false;
+      if (!id(power_switch).state || id(sensor_fault) || id(test_mode_index) != 0) return false;
       float r = id(room_temp).state, lim = id(target_temp).state + id(too_warm_margin).state;
       if (std::isnan(r) || std::isnan(lim)) return false;
       return id(room_too_warm).state ? r > lim - 1.0f : r > lim;
@@ -385,7 +480,7 @@ binary_sensor:
     device_class: problem
     icon: "mdi:snowflake-alert"
     lambda: |-
-      if (!id(power_switch).state || id(sensor_fault)) return false;
+      if (!id(power_switch).state || id(sensor_fault) || id(test_mode_index) != 0) return false;
       float r = id(room_temp).state, lim = id(too_cold_limit).state;
       if (std::isnan(r) || std::isnan(lim)) return false;
       return id(room_too_cold).state ? r < lim + 1.0f : r < lim;
@@ -414,7 +509,7 @@ binary_sensor:
     device_class: problem
     icon: "mdi:air-conditioner"
     lambda: |-
-      if (!id(power_switch).state || id(sensor_fault) || !id(heater).state) return false;
+      if (!id(power_switch).state || id(sensor_fault) || id(test_mode_index) != 0 || !id(heater).state) return false;
       float r = id(room_temp).state, f = id(fins_temp).state;
       if (std::isnan(r) || std::isnan(f)) return false;
       return f > r - 5.0f;
@@ -542,7 +637,7 @@ switch:
       xl9535: relay_board
       number: 0        # relay A0
       mode: output
-      inverted: false  # set true if the relay clicks ON at boot (low-trigger board)
+      inverted: ${relay_active_low}  # set under substitutions
     id: heater
     name: "Heater (AC)"
     icon: "mdi:radiator"
@@ -550,8 +645,22 @@ switch:
     interlock: [ext_fans]
     # Timestamp every real change (control loop, interlock or manual) for the AC minimum run/rest times.
     on_turn_on:
-      - lambda: "id(ac_last_change) = millis();"
-      - logger.log: "Heater (AC) Turned On!"
+      # AC rest guard: a Heater (AC) turn-on before the AC has rested min_ac_off_s is
+      # turned straight back off, whoever asked for it (Home Assistant, the web page,
+      # Test Mode). The control loop already waits, so this only catches manual use.
+      # The Relay Click Test's 2 s pulse is let through.
+      - lambda: |-
+          const uint32_t now = millis();
+          const uint32_t prev = id(ac_last_change);
+          const uint32_t rested_s = (now - prev) / 1000;
+          if (rested_s < ${min_ac_off_s} && !id(relay_test_running)) {
+            ESP_LOGW("relay", "Heater (AC) refused: the AC has rested %us of the ${min_ac_off_s}s minimum.", rested_s);
+            id(heater).turn_off();
+            id(ac_last_change) = prev;   // a refused try doesn't restart the rest time
+            return;
+          }
+          id(ac_last_change) = now;
+          ESP_LOGI("relay", "Heater (AC) Turned On!");
     on_turn_off:
       - lambda: "id(ac_last_change) = millis();"
       - logger.log: "Heater (AC) Turned Off!"
@@ -562,7 +671,7 @@ switch:
       xl9535: relay_board
       number: 1        # relay A1
       mode: output
-      inverted: false  # keep the same as the heater relay
+      inverted: ${relay_active_low}
     id: ext_fans
     name: "External Fans"
     icon: "mdi:fan"
@@ -613,6 +722,31 @@ switch:
 
 # === Buttons ===
 button:
+  # --- Test tools (Test card) ---
+  - platform: template
+    name: "Relay Click Test"       # needs Test Mode: Manual Relays
+    icon: "mdi:electric-switch"
+    on_press:
+      - script.execute: relay_click_test
+    web_server:
+      sorting_group_id: test
+      sorting_weight: 20
+  - platform: template
+    name: "Play All Alert Sounds"
+    icon: "mdi:playlist-music"
+    on_press:
+      - script.execute: sound_test
+    web_server:
+      sorting_group_id: test
+      sorting_weight: 21
+  - platform: template
+    name: "Show All Display Pages"
+    icon: "mdi:monitor-eye"
+    on_press:
+      - script.execute: display_test
+    web_server:
+      sorting_group_id: test
+      sorting_weight: 22
   - platform: template
     name: "Test Alert Sound"
     icon: "mdi:volume-source"
@@ -665,6 +799,111 @@ climate:
 
 # === Scripts ===
 script:
+  # Test Mode changed (common/test_mode.yaml), including back to Off: stop any
+  # relay test, start from both relays off and no deadband, and beep (rising =
+  # on, falling = off) if Alert Sounds is on. In Simulated Readings the control
+  # loop then runs on the Simulated numbers; in Manual Relays it leaves the
+  # relays alone.
+  - id: test_mode_changed
+    then:
+      - script.stop: relay_click_test
+      - lambda: |-
+          id(relay_test_running) = false;
+          id(deadband_state) = false;
+      - switch.turn_off: ext_fans
+      - switch.turn_off: heater
+      - if:
+          condition:
+            switch.is_on: alert_sounds
+          then:
+            - rtttl.play: !lambda |-
+                return id(test_mode_index) != 0 ? std::string("teston:d=16,o=6,b=200:c,e,g")
+                                                : std::string("testoff:d=16,o=6,b=200:g,e,c");
+  # Play every alert sound in turn, 1 s apart, even with Alert Sounds off.
+  - id: sound_test
+    mode: single
+    then:
+      - logger.log: "Alert sounds: freeze recovery, probe fault, relay fault, room too warm, room too cold, AC not cooling, Test Mode."
+      - rtttl.play: "freeze:d=8,o=6,b=140:c,p,c,p,c"
+      - wait_until:
+          not: rtttl.is_playing
+      - delay: 1s
+      - rtttl.play: "fault:d=4,o=5,b=100:a,p,a,p,a"
+      - wait_until:
+          not: rtttl.is_playing
+      - delay: 1s
+      - rtttl.play: "relay:d=8,o=5,b=120:a,c6,a,c6,a,c6"
+      - wait_until:
+          not: rtttl.is_playing
+      - delay: 1s
+      - rtttl.play: "warm:d=8,o=6,b=140:e,c,e,c"
+      - wait_until:
+          not: rtttl.is_playing
+      - delay: 1s
+      - rtttl.play: "cold:d=8,o=5,b=140:c,e,c,e"
+      - wait_until:
+          not: rtttl.is_playing
+      - delay: 1s
+      - rtttl.play: "ac:d=4,o=5,b=100:c,p,c,p,c"
+      - wait_until:
+          not: rtttl.is_playing
+      - delay: 1s
+      - rtttl.play: "teston:d=16,o=6,b=200:c,e,g"
+  # Relay Click Test: pulse the Heater (AC) relay, then the External Fans relay,
+  # 2 s each, to check the wiring and the relay board. Only in Test Mode: Manual
+  # Relays, so the control loop doesn't fight it. Disconnect the AC and fans first.
+  - id: relay_click_test
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: "return id(test_mode_index) != 1;"
+          then:
+            - logger.log:
+                level: WARN
+                format: "Relay Click Test: set Test Mode to Manual Relays first."
+          else:
+            - logger.log: "Relay Click Test: Heater (AC) relay for 2 s, then External Fans relay for 2 s."
+            - switch.turn_off: ext_fans
+            - lambda: "id(relay_test_running) = true;"
+            - switch.turn_on: heater
+            - lambda: "id(relay_test_running) = false;"
+            - delay: 2s
+            - switch.turn_off: heater
+            - delay: 1s
+            - switch.turn_on: ext_fans
+            - delay: 2s
+            - switch.turn_off: ext_fans
+            - logger.log: "Relay Click Test done."
+  # Show each OLED page for 2 s, in order (turns the display on first).
+  - id: display_test
+    mode: single
+    then:
+      - switch.turn_on: oled_display_sw
+      - display.page.show: page1
+      - component.update: oled_display
+      - delay: 2s
+      - display.page.show: page2
+      - component.update: oled_display
+      - delay: 2s
+      - display.page.show: page3
+      - component.update: oled_display
+      - delay: 2s
+      - display.page.show: page4
+      - component.update: oled_display
+      - delay: 2s
+      - display.page.show: page5
+      - component.update: oled_display
+      - delay: 2s
+      - display.page.show: page6
+      - component.update: oled_display
+      - delay: 2s
+      - display.page.show: page7
+      - component.update: oled_display
+      - delay: 2s
+      - display.page.show: page8
+      - component.update: oled_display
+      - delay: 2s
   # Power Switch (common/power.yaml). Off: the control loop holds the AC and
   # fans off (it checks id(power_switch)), the OLED goes off and the LED blinks.
   # On: the LED goes steady and the OLED comes back if it was on.
@@ -721,7 +960,7 @@ script:
           condition:
             # Stay in recovery while the fins are cold or have no reading (NaN would end it early).
             lambda: |-
-              float f = id(fins_temp).state;
+              float f = id(ctl_fins);   // the fins reading the control loop uses (simulated in Test Mode)
               return isnan(f) || f <= ${freeze_temp} + id(safety_margin).state;
           then: # Logic to recover from fins freezing.
             - delay: 60s
@@ -736,21 +975,27 @@ text_sensor:
     id: currently_running
     icon: "mdi:earth"
     lambda: |-
-      if (id(sensor_fault)) {
-        return {"Sensor Fault"};
+      std::string s;
+      if (id(relay_fault)) {
+        s = "Relay Fault";
+      } else if (id(sensor_fault)) {
+        s = "Sensor Fault";
       } else if (id(manual_deadband_state)) {
-        return {"Manual Deadband"};
+        s = "Manual Deadband";
       } else if (id(freeze_recovery)) {
-        return {"Freeze Recovery"};
+        s = "Freeze Recovery";
       } else if (id(heater).state) {
-        return {"AC"};
+        s = "AC";
       } else if (id(ext_fans).state) {
-        return {"Fans"};
+        s = "Fans";
       } else if (id(deadband_state)) {
-        return {"Deadband"};
+        s = "Deadband";
       } else {
-        return {"Off"};
+        s = "Off";
       }
+      if (id(test_mode_index) == 1) return {"Test: Manual Relays"};
+      if (id(test_mode_index) == 2) return {"Test: " + s};
+      return {s};
     update_interval: 5s
     web_server:
       sorting_group_id: common_measurements
@@ -759,8 +1004,9 @@ text_sensor:
     id: room_status
     icon: "mdi:earth"
     lambda: |-
-      // Where the room sits against the target band (target ± hysteresis).
-      const float room = id(room_temp).state;
+      // Where the room sits against the target band (target ± hysteresis), on the
+      // reading the control loop uses (simulated in Test Mode: Simulated Readings).
+      const float room = id(ctl_room);
       if (id(sensor_fault)) return {"Sensor Fault"};
       if (isnan(room)) return {"Unknown"};
       const float target = id(target_temp).state;
@@ -805,7 +1051,7 @@ display:
           it.strftime(0, 60, id(bebasneue_large), TextAlign::BASELINE_LEFT, "%H:%M", id(sntp_time).now());
           // Print ROOM temperature
           if (id(room_temp).has_state()) {
-          it.printf(127, 23, id(arial_medium), TextAlign::TOP_RIGHT, "%.1f°", id(room_temp).state);
+          it.printf(127, 23, id(arial_medium), TextAlign::TOP_RIGHT, "%.1f°", id(ctl_room));
           }
           // Print Target temperature
           if (id(target_temp).has_state()) {
@@ -813,9 +1059,13 @@ display:
           }
       - id: page2
         lambda: |-
-          it.printf(it.get_width() / 2, 8, id(roboto_medium), TextAlign::TOP_CENTER, "Currently Running");
+          const int test = id(test_mode_index);
+          it.printf(it.get_width() / 2, 8, id(roboto_medium), TextAlign::TOP_CENTER, "%s",
+                    test == 1 ? "Test Mode" : test == 2 ? "Simulated" : "Currently Running");
           std::string status_text;
-          if (id(sensor_fault)) {
+          if (id(relay_fault)) {
+            status_text = "RELAY FAULT";
+          } else if (id(sensor_fault)) {
             status_text = "PROBE FAULT";
           } else if (id(manual_deadband_state)) {
             status_text = "MANUAL DB";
@@ -830,6 +1080,7 @@ display:
           } else {
             status_text = "OFF";
           }
+          if (test == 1) status_text = "MANUAL";
           it.printf(it.get_width() / 2, it.get_height() - 4, id(bebasneue_medium), TextAlign::BASELINE_CENTER, "%s", status_text.c_str());
       - id: page3 
         lambda: |-
@@ -845,7 +1096,7 @@ display:
           it.printf(it.get_width() / 2, 8, id(roboto_medium), TextAlign::TOP_CENTER, "Room Temp");
           // Print Room temperature in baseline center
           if (id(room_temp).has_state()) {
-          it.printf(it.get_width() / 2, it.get_height() - 4, id(bebasneue_large), TextAlign::BASELINE_CENTER, "%.1f°", id(room_temp).state);
+          it.printf(it.get_width() / 2, it.get_height() - 4, id(bebasneue_large), TextAlign::BASELINE_CENTER, "%.1f°", id(ctl_room));
           }
       - id: page5
         lambda: |-
@@ -853,7 +1104,7 @@ display:
           it.printf(it.get_width() / 2, 8, id(roboto_medium), TextAlign::TOP_CENTER, "Fins Temp");
           // Print Room temperature in baseline center
           if (id(fins_temp).has_state()) {
-          it.printf(it.get_width() / 2, it.get_height() - 4, id(bebasneue_large), TextAlign::BASELINE_CENTER, "%.1f°", id(fins_temp).state);
+          it.printf(it.get_width() / 2, it.get_height() - 4, id(bebasneue_large), TextAlign::BASELINE_CENTER, "%.1f°", id(ctl_fins));
           }
       - id: page6
         lambda: |-
@@ -861,7 +1112,7 @@ display:
           it.printf(it.get_width() / 2, 8, id(roboto_medium), TextAlign::TOP_CENTER, "Outside Temp");
           // Print Outside temperature in baseline center
           if (id(ext_temp).has_state()) {
-          it.printf(it.get_width() / 2, it.get_height() - 4, id(bebasneue_large), TextAlign::BASELINE_CENTER, "%.1f°", id(ext_temp).state);
+          it.printf(it.get_width() / 2, it.get_height() - 4, id(bebasneue_large), TextAlign::BASELINE_CENTER, "%.1f°", id(ctl_ext));
           }
       - id: page7
         lambda: |-
@@ -896,22 +1147,70 @@ interval:
           if (id(alert_sounds).state) id(buzzer_rtttl).play("fault:d=4,o=5,b=100:a,p,a,p,a");
   - interval: 10s
     then:
-      - display.page.show_next: oled_display
-      - component.update: oled_display
+      - if:
+          condition:
+            not:
+              script.is_running: display_test   # the test steps through the pages itself
+          then:
+            - display.page.show_next: oled_display
+            - component.update: oled_display
+  # Relay board check: read back the XL9535's output and direction registers.
+  # No answer for relay_fault_ticks checks -> Relay Fault. An answer that
+  # does not match what the switches say (the board lost power and reset,
+  # leaving its pins as inputs) -> put both relays back as they should be.
+  - interval: 5s
+    then:
+      - lambda: |-
+          uint8_t out = 0, cfg = 0;
+          const bool ok = id(relay_board).read_register(0x02, &out, 1) == i2c::ERROR_OK &&   // output port 0
+                          id(relay_board).read_register(0x06, &cfg, 1) == i2c::ERROR_OK;     // direction port 0 (1 = input)
+          if (!ok) {
+            if (id(relay_fault_count) < 1000) id(relay_fault_count) += 1;
+            if (id(relay_fault_count) >= ${relay_fault_ticks}) id(relay_fault) = true;
+            return;
+          }
+          id(relay_fault_count) = 0;
+          id(relay_fault) = false;
+
+          const bool active_low = ${relay_active_low};
+          const bool heat_level = id(heater).state != active_low;
+          const bool fans_level = id(ext_fans).state != active_low;
+          const uint8_t want = (heat_level ? 0x01 : 0) | (fans_level ? 0x02 : 0);
+          if ((cfg & 0x03) == 0 && (out & 0x03) == want) return;
+
+          ESP_LOGW("relay", "Relay board out of step (output 0x%02X, direction 0x%02X); restoring relays.", out, cfg);
+          // Turn off the relay that should be off before turning on the other, so the AC and
+          // fans are never on together, and set the levels before making the pins outputs.
+          if (id(heater).state) {
+            id(relay_board).digital_write(1, fans_level);
+            id(relay_board).digital_write(0, heat_level);
+          } else {
+            id(relay_board).digital_write(0, heat_level);
+            id(relay_board).digital_write(1, fans_level);
+          }
+          id(relay_board).pin_mode(0, gpio::FLAG_OUTPUT);
+          id(relay_board).pin_mode(1, gpio::FLAG_OUTPUT);
   - interval: 5s
     then:
       - lambda: |-
           // Control state machine. Priority (highest first):
           //   1. Power off        -> heater and fans off
+          //   T. Test Mode, Manual Relays -> hands off the relays (freeze guard only)
           //   2. Probe fault      -> heater and fans off (Room or Fins no reading for ${probe_fault_ticks} ticks)
           //   3. Manual deadband  -> heater and fans off
           //   4. Freeze recovery  -> heater and fans off until fins > ${freeze_temp} + margin
           //   5. Band control     -> cool with outside-air fans or the AC between the lower and upper thresholds
           // Relay states are read live from the switches, so no decision uses a stale snapshot.
           const uint32_t now = millis();
-          const float room = id(room_temp).state;
-          const float fins = id(fins_temp).state;
-          const float ext = id(ext_temp).state;
+          // Test Mode (common/test_mode.yaml): 0 Off, 1 Manual Relays, 2 Simulated Readings.
+          const int test = id(test_mode_index);
+          const bool sim = test == 2;
+          const float room = sim ? id(test_room).state : id(room_temp).state;
+          const float fins = sim ? id(test_fins).state : id(fins_temp).state;
+          const float ext = sim ? id(test_ext).state : id(ext_temp).state;
+          id(ctl_room) = room;
+          id(ctl_fins) = fins;
+          id(ctl_ext) = ext;
           const float target = id(target_temp).state;
           const float hyst = id(hysteresis_range).state;
           const float upper = target + hyst;
@@ -988,6 +1287,17 @@ interval:
             all_off();
             id(deadband_state) = false;
             id(manual_deadband_state) = false;
+            return;
+          }
+
+          // Test Mode, Manual Relays: the relays are switched by hand. Only the safety
+          // guards run: the interlock (in the switches), the AC rest time (in the Heater
+          // switch) and freeze protection here. Probe faults don't stop a test.
+          if (test == 1) {
+            if (id(heater).state && !isnan(fins) && fins <= ${freeze_temp}) {
+              ESP_LOGW("logic", "Test Mode: fins at %.1f°F, Heater (AC) turned off.", fins);
+              ac_off(true);
+            }
             return;
           }
 

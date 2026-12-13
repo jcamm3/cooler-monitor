@@ -2,7 +2,7 @@
 
 Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Three DS18B20 probes (room, fins, outside) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.
 
-**Version 2.7.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
+**Version 2.10.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ## Features
 
@@ -19,9 +19,10 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 - **Outside-air fan hysteresis** — fans start when outside is 20 °F colder than the room and keep going while it stays 15 °F colder, so fans and AC don't keep swapping
 - **Runtime-configurable** target temperature, hysteresis range, and freeze-recovery margin
 - **Status LED** (the XIAO's user LED): on while running, blinking when the Power Switch is off
-- **Alerts** for Home Assistant: **Room Too Warm** (above target + a margin for 30 min), **Room Too Cold** (below a floor for 10 min), **AC Not Cooling** (AC called 15 min but the fins aren't colder than the room) and **Sensor Fault** in the Alerts group, with their limits in Settings
+- **Alerts** for Home Assistant: **Room Too Warm** (above target + a margin for 30 min), **Room Too Cold** (below a floor for 10 min), **AC Not Cooling** (AC called 15 min but the fins aren't colder than the room) **Sensor Fault** and **Relay Fault** (relay board not answering on I2C for 15 s) in the Alerts group, with their limits in Settings
 - **Alert sounds** on the expansion board's buzzer: each alert, freeze recovery starting, a temperature probe with no reading for 30 s; **Alert Sounds** switch to mute, **Test Alert Sound** button
 - **Board button**: short press wakes the display and shows the next page; hold 3 s to toggle the Power Switch
+- **Relay board watchdog** — every 5 s the relay board is read back. If it stops answering for 15 s, **Relay Fault** turns on, the buzzer sounds and Currently Running shows **Relay Fault** (the relays stay where they were last set until it answers). If the board resets after a power blip, the relays are put back as they should be.
 - **Probe-fault fail-safe** — if the Room or Fins probe has no reading for 30 s, the heater and fans are held off and Currently Running shows **Sensor Fault**. A single missed reading is ignored, and the DS18B20's 85 °C power-on glitch value is discarded.
 - **Encrypted OTA updates** and a password-protected web UI
 
@@ -59,7 +60,7 @@ Fit a CR1220 coin cell in the expansion board so the RTC keeps time through powe
 - Use the PH2.0-to-Dupont lead that comes with the relay board. Its 4-pin connector is the same size as a Grove connector, but the pins are in a different order, so a Grove cable would cross the wires.
 - **Check the I2C voltage before connecting it.** Power the relay board from 5 V alone and measure SDA to GND. At about 3.3 V or less it is safe to connect. At about 5 V, its pull-ups would put 5 V on the XIAO, OLED and RTC: run the relay board's logic side from 3.3 V with the relays on their own 5 V (if the board has a separate input), or fit an I2C level shifter.
 - The A0, A1 and A2 address jumpers set the I2C address (all to GND = 0x20). If you change them, change `address:` under `xl9535:` to match. The boot log lists every I2C address found.
-- At first power-up, with the AC and fans disconnected, check that both relays are off and that each one clicks for its own switch. If both relays are on at boot, the board is low-trigger: set `inverted: true` on both relay pins.
+- At first power-up, with the AC and fans disconnected, check that both relays are off and that each one clicks for its own switch. If both relays are on at boot, the board is low-trigger: set `relay_active_low: "true"` under `substitutions:`.
 
 ## Getting Started
 
@@ -87,6 +88,29 @@ The main interval (5 s) runs a state machine. Higher items win:
    - **AC running:** hand over to the fans when the room is above the upper threshold and outside ≤ room − 20 °F.
 
 The AC (bias-resistor relay) always gets its minimum run time (120 s) and rest time (180 s), except for safety stops (power off, probe fault, manual deadband, freeze recovery), which turn it off at once. The 180 s rest also applies after every boot. The tunables are in the `substitutions:` block at the top of `cooler-monitor.yaml`.
+
+## Test Mode
+
+The **Test** card (from esphome-common's `test_mode.yaml`) is for bench tests. **Test Mode** has three settings:
+
+| Setting | What happens |
+|---|---|
+| **Off** | Normal control. |
+| **Manual Relays** | The control loop leaves Heater (AC) and External Fans alone, so you switch them by hand. |
+| **Simulated Readings** | The control loop runs as normal, on **Simulated Room**, **Simulated Fins** and **Simulated Outside** instead of the probes. The OLED, Room Status and freeze recovery use the simulated values too. It works with the probes unplugged. |
+
+- Every change of Test Mode, including back to Off, starts with both relays off and no deadband. Test Mode is **Off after every reboot** and turns itself **Off after 30 minutes**.
+- While Test Mode is on, Currently Running starts with **Test:** and the OLED's second page shows **Test Mode** or **Simulated**. Entering and leaving beeps (rising = on, falling = off) if Alert Sounds is on. **Test Mode On** is in the Alerts group, and Room Too Warm, Room Too Cold and AC Not Cooling stay quiet during tests.
+- Still active in Manual Relays: the interlock (the AC and fans are never on together), freeze protection (the AC turns off if the fins reach 32 °F) and the **AC rest guard**. Not active: probe faults, so you can test with probes unplugged.
+- **AC rest guard (always on):** a Heater (AC) turn-on before the AC has rested 3 minutes is turned straight back off and logged, whoever asked for it. Entering or leaving Test Mode turns the AC off, so the first manual AC test can take up to 3 minutes.
+
+Test buttons:
+
+- **Relay Click Test** (Manual Relays only) pulses the Heater (AC) relay, then the External Fans relay, 2 s each. Disconnect the AC and fans first. The 2 s AC pulse is let through the rest guard.
+- **Play All Alert Sounds** plays every buzzer pattern in turn, 1 s apart, even with Alert Sounds off.
+- **Show All Display Pages** shows each OLED page for 2 s.
+
+Example bench test in Simulated Readings: set Simulated Room to 40 and Simulated Outside to 70, and the AC starts (after its 3-minute rest); set Simulated Outside to 15, and the fans take over; set Simulated Fins to 30, and freeze recovery starts.
 
 ## Settings
 
