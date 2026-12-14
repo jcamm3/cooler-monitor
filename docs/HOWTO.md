@@ -117,7 +117,6 @@ If a new version doesn't start properly, the board goes back to the version it w
 | The room stays warm and **AC Not Cooling** is on | The AC has been on for 15 minutes and the fins are not at least 5 °F colder than the room. Check the AC has power, isn't iced over, and that the bias resistors are still against its sensor. |
 | The AC won't start when you switch it on | The AC must rest 3 minutes between runs, including after a restart. Wait, or see the AC rest notes above. |
 | Fans and AC never run together | That's by design: the two relays are interlocked. |
-
 | **Relay Fault** is on | The relay board stopped answering on I2C. Check its 4-pin lead and power. If it lost power and comes back, the device puts all four relays back as they should be. |
 | A relay's LED lights but the relay doesn't click | The relay board isn't getting a steady 5 V. Measure VCC at the board with a relay on: it should stay at 4.75 V or more. Feed it from its own 5 V supply (1 A or more) with GND tied to the XIAO's GND. |
 | Heater (AC) turns itself straight back off when you switch it on | The AC rest guard: the AC rested less than 3 minutes. The Log says how long it has rested. Wait, or turn the Power Switch off for bench work. |
