@@ -98,6 +98,7 @@ Test tools: **Relay Click Test** clicks Heater (AC), External Fans, Spare 1 and 
 - **Safe Mode** reboots into a minimal mode that only keeps Wi-Fi and updates running. Use it when the device keeps restarting or is too busy to take an update, then install the firmware again from Home Assistant.
 - **Board Button**, **Onboard LED**, **OLED Display** and **Alert Sounds** are the board's own button, LED, screen and buzzer mute.
 - **Diagnostics** shows **Status** (connected to Home Assistant), **Uptime** since the last restart, **WiFi Signal**, the board's **Internal Temperature**, **IP Address** and the firmware **Version**.
+- **Log Level** in Diagnostics sets how much the **Log** card (and the ESPHome dashboard's Logs) shows: INFO after every restart. Raise it to DEBUG while you chase a problem; it goes back to INFO at the next restart. It shows only the levels built into the firmware, so to see every sensor reading, that version needs logging set to VERBOSE in its YAML.
 
 ## Updating the firmware
 
