@@ -2,6 +2,11 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.12.0 — 2026-12-13
+
+### Added
+- **Reset Reason** in Diagnostics (as smart-cooler v1.10.0): why the board last restarted, e.g. an over-the-air install, power loss, watchdog or crash. After an install that rolls back, it shows why the new build reset.
+
 ## v2.11.1 — 2026-12-13
 
 ### Changed
