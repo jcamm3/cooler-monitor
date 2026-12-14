@@ -2,6 +2,12 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.14.0 — 2026-12-14
+
+### Changed
+- **Power Switch off is now a bench mode.** The AC and fans turn off once, then all control code stops: no control loop, alerts, freeze guard or AC rest guard. Every relay can be switched by hand, and the **Relay Click Test** runs, with no rest countdown and no need for Test Mode. Only the AC/fans interlock stays. Disconnect the AC before clicking it by hand.
+- **Power Switch on** turns the AC and fans off and hands them back to the control loop, which waits out the AC rest time from the last manual change. Spare 1 and Spare 2 are never touched.
+
 ## v2.13.0 — 2026-12-14
 
 ### Added

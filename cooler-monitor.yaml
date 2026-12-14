@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.13.0
+#  Version:           2.14.0
 #  Author:            John Camm
 #  Last Updated:      2026-12-13
 #**************************************************************
@@ -72,7 +72,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.13.0"
+    version: "2.14.0"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -671,12 +671,13 @@ switch:
       # AC rest guard: a Heater (AC) turn-on before the AC has rested min_ac_off_s is
       # turned straight back off, whoever asked for it (Home Assistant, the web page,
       # Test Mode). The control loop already waits, so this only catches manual use.
-      # The Relay Click Test's 2 s pulse is let through.
+      # The Relay Click Test's 2 s pulse is let through, and so is everything while
+      # the Power Switch is off (bench testing: all control code stopped).
       - lambda: |-
           const uint32_t now = millis();
           const uint32_t prev = id(ac_last_change);
           const uint32_t rested_s = (now - prev) / 1000;
-          if (rested_s < ${min_ac_off_s} && !id(relay_test_running)) {
+          if (rested_s < ${min_ac_off_s} && !id(relay_test_running) && id(power_switch).state) {
             ESP_LOGW("relay", "Heater (AC) refused: the AC has rested %us of the ${min_ac_off_s}s minimum.", rested_s);
             id(heater).turn_off();
             id(ac_last_change) = prev;   // a refused try doesn't restart the rest time
@@ -907,20 +908,20 @@ script:
       - delay: 1s
       - rtttl.play: "teston:d=16,o=6,b=200:c,e,g"
   # Relay Click Test: pulse the Heater (AC), External Fans, Spare 1 and Spare 2
-  # relays in turn, 2 s each, to check the wiring and the relay board. Only in
-  # Test Mode: Manual Relays, so the control loop doesn't fight it. Disconnect
-  # the AC, fans and anything on the spares first. The spares go back to how
-  # they were before the test.
+  # relays in turn, 2 s each, to check the wiring and the relay board. Only
+  # with the Power Switch off or in Test Mode: Manual Relays, so the control
+  # loop doesn't fight it. Disconnect the AC, fans and anything on the spares
+  # first. The spares go back to how they were before the test.
   - id: relay_click_test
     mode: single
     then:
       - if:
           condition:
-            lambda: "return id(test_mode_index) != 1;"
+            lambda: "return id(test_mode_index) != 1 && id(power_switch).state;"
           then:
             - logger.log:
                 level: WARN
-                format: "Relay Click Test: set Test Mode to Manual Relays first."
+                format: "Relay Click Test: turn the Power Switch off (or set Test Mode to Manual Relays) first."
           else:
             - logger.log: "Relay Click Test: Heater (AC), External Fans, Spare 1 and Spare 2 relays, 2 s each."
             - lambda: |-
@@ -979,9 +980,13 @@ script:
       - display.page.show: page8
       - component.update: oled_display
       - delay: 2s
-  # Power Switch (common/power.yaml). Off: the control loop holds the AC and
-  # fans off (it checks id(power_switch)), the OLED goes off and the LED blinks.
-  # On: the LED goes steady and the OLED comes back if it was on.
+  # Power Switch (common/power.yaml). Off: the AC and fans turn off once, then
+  # all control code stops (control loop, alerts, AC rest guard, freeze guard) so
+  # every relay can be switched by hand or clicked by the Relay Click Test with no
+  # waiting. Only the AC/fans interlock stays. The OLED goes off and the LED blinks.
+  # On: the AC and fans turn off, the control loop takes over again (the AC rest
+  # time counts from the last manual change), the LED goes steady and the OLED
+  # comes back if it was on. The spares are never touched.
   # power_saved bit 0 = OLED Display was on.
   - id: power_off
     then:
@@ -990,12 +995,20 @@ script:
             id(power_saved) = id(oled_display_sw).state ? 1 : 0;
             id(power_saved_pending) = true;
           }
+      - script.stop: relay_click_test
+      - lambda: "id(relay_test_running) = false;"
+      - switch.turn_off: ext_fans
+      - switch.turn_off: heater
       - switch.turn_off: oled_display_sw
       - light.turn_on:
           id: onboard_led
           effect: "Blink"
   - id: power_on
     then:
+      - script.stop: relay_click_test
+      - lambda: "id(relay_test_running) = false;"
+      - switch.turn_off: ext_fans
+      - switch.turn_off: heater
       - light.turn_on:
           id: onboard_led
           effect: "None"
@@ -1285,7 +1298,7 @@ interval:
     then:
       - lambda: |-
           // Control state machine. Priority (highest first):
-          //   1. Power off        -> heater and fans off
+          //   1. Power off        -> hands off: no control, relays switched by hand
           //   T. Test Mode, Manual Relays -> hands off the relays (freeze guard only)
           //   2. Probe fault      -> heater and fans off (Room or Fins no reading for ${probe_fault_ticks} ticks)
           //   3. Manual deadband  -> heater and fans off
@@ -1373,9 +1386,9 @@ interval:
             id(sensor_fault) = fault;
           }
 
-          // 1. Power off
+          // 1. Power off: all control stops. power_off turned the AC and fans off once;
+          // after that the relays are left to manual switching and the Relay Click Test.
           if (!id(power_switch).state) {
-            all_off();
             id(deadband_state) = false;
             id(manual_deadband_state) = false;
             return;
