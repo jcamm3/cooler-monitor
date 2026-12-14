@@ -4,6 +4,8 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 
 **Version 2.14.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
+![Web page](docs/web-ui.png)
+
 ## Features
 
 - **3× DS18B20** Dallas 1-Wire digital temperature sensors (Room, Fins, Outside)
