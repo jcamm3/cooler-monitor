@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.11.0
+#  Version:           2.11.1
 #  Author:            John Camm
 #  Last Updated:      2026-12-13
 #**************************************************************
@@ -71,7 +71,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.11.0"
+    version: "2.11.1"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -584,7 +584,7 @@ sensor:
   - platform: dallas_temp
     address: 0x690417a1115aff28 # ROOM_SENSOR
     one_wire_id: dallas_1
-    name: " Room Temperature" 
+    name: "Room Temperature" 
     id: room_temp
     icon: "mdi:thermometer"
     device_class: "temperature"
@@ -987,7 +987,7 @@ script:
 # === Text Sensors ===
 text_sensor:
   - platform: template
-    name: " Currently Running"
+    name: "Currently Running"
     id: currently_running
     icon: "mdi:earth"
     lambda: |-
@@ -1016,7 +1016,7 @@ text_sensor:
     web_server:
       sorting_group_id: common_measurements
   - platform: template
-    name: " Room Status"
+    name: "Room Status"
     id: room_status
     icon: "mdi:earth"
     lambda: |-

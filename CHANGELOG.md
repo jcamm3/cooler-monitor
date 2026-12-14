@@ -2,6 +2,14 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.11.1 — 2026-12-13
+
+### Changed
+- No leading space on **Room Temperature**, **Currently Running** and **Room Status** (released with smart-cooler v1.15.0, which made the same change).
+
+### Upgrading
+- If Home Assistant shows a renamed entity as a new one, give it the old entity's ID (delete the old one first) to keep its history and every automation and dashboard that uses it.
+
 ## v2.11.0 — 2026-12-13
 
 ### Added
