@@ -61,6 +61,7 @@ Fit a CR1220 coin cell in the expansion board so the RTC keeps time through powe
 
 - Use the PH2.0-to-Dupont lead that comes with the relay board. Its 4-pin connector is the same size as a Grove connector, but the pins are in a different order, so a Grove cable would cross the wires.
 - **Check the I2C voltage before connecting it.** Power the relay board from 5 V alone and measure SDA to GND. At about 3.3 V or less it is safe to connect. At about 5 V, its pull-ups would put 5 V on the XIAO, OLED and RTC: run the relay board's logic side from 3.3 V with the relays on their own 5 V (if the board has a separate input), or fit an I2C level shifter.
+- **The relays need a real 5 V.** The coils draw about 70–90 mA each and will not pull in reliably on 3.3 V or a sagging 5 V: the relay's LED lights but the relay doesn't click, on a different relay each time. Measure VCC at the relay board with a relay on; it should stay at 4.75 V or more. If it doesn't, feed the board from its own 5 V supply (1 A or more) with its GND tied to the XIAO's GND.
 - The A0, A1 and A2 address jumpers set the I2C address (all to GND = 0x20). If you change them, change `address:` under `xl9535:` to match. The boot log lists every I2C address found.
 - At first power-up, with the AC and fans disconnected, check that all four relays are off and that each one clicks for its own switch. If the relays are on at boot, the board is low-trigger: set `relay_active_low: "true"` under `substitutions:`.
 
