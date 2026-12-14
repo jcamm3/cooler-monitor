@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.12.0
+#  Version:           2.13.0
 #  Author:            John Camm
 #  Last Updated:      2026-12-13
 #**************************************************************
@@ -22,7 +22,8 @@
 #    PCF8563 RTC (I2C 0x51), passive buzzer, user button
 #  - Temperature Sensors: DS18B20 1-Wire (Room, Fins, Outside)
 #  - Relays: XL9535-K2V5 4-channel I2C relay board (XL9535 expander,
-#    I2C 0x20): relay A0 = Heater (AC), A1 = Outside Fans, A2/A3 spare
+#    I2C 0x20): relay A0 = Heater (AC), A1 = Outside Fans, A2 = Spare 1,
+#    A3 = Spare 2 (manual only)
 #
 #**************************************************************
 #  SENSOR SPECIFICATIONS
@@ -71,7 +72,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.12.0"
+    version: "2.13.0"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -204,6 +205,12 @@ globals:
     type: float
     initial_value: 'NAN'
   - id: relay_test_running # The Relay Click Test is pulsing the relays (the AC rest guard lets it through).
+    type: bool
+    initial_value: 'false'
+  - id: spare1_was_on # Spare 1 state before the Relay Click Test, put back afterwards.
+    type: bool
+    initial_value: 'false'
+  - id: spare2_was_on # Spare 2 state before the Relay Click Test, put back afterwards.
     type: bool
     initial_value: 'false'
   - id: relay_fault # The relay board has not answered on I2C for relay_fault_ticks checks.
@@ -699,6 +706,40 @@ switch:
       - logger.log: "Outside Fans Turned Off!"
     web_server:
       sorting_group_id: common_controls
+  # Spare relays A2 and A3: manual only. The control loop, the Power Switch and
+  # Test Mode leave them alone; they keep their setting across reboots.
+  - platform: gpio
+    pin:
+      xl9535: relay_board
+      number: 2        # relay A2
+      mode: output
+      inverted: ${relay_active_low}
+    id: spare_1
+    name: "Spare 1"
+    icon: "mdi:electric-switch"
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - logger.log: "Spare 1 Turned On!"
+    on_turn_off:
+      - logger.log: "Spare 1 Turned Off!"
+    web_server:
+      sorting_group_id: common_controls
+  - platform: gpio
+    pin:
+      xl9535: relay_board
+      number: 3        # relay A3
+      mode: output
+      inverted: ${relay_active_low}
+    id: spare_2
+    name: "Spare 2"
+    icon: "mdi:electric-switch"
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - logger.log: "Spare 2 Turned On!"
+    on_turn_off:
+      - logger.log: "Spare 2 Turned Off!"
+    web_server:
+      sorting_group_id: common_controls
   - platform: template
     name: "OLED Display"
     web_server:
@@ -865,9 +906,11 @@ script:
           not: rtttl.is_playing
       - delay: 1s
       - rtttl.play: "teston:d=16,o=6,b=200:c,e,g"
-  # Relay Click Test: pulse the Heater (AC) relay, then the External Fans relay,
-  # 2 s each, to check the wiring and the relay board. Only in Test Mode: Manual
-  # Relays, so the control loop doesn't fight it. Disconnect the AC and fans first.
+  # Relay Click Test: pulse the Heater (AC), External Fans, Spare 1 and Spare 2
+  # relays in turn, 2 s each, to check the wiring and the relay board. Only in
+  # Test Mode: Manual Relays, so the control loop doesn't fight it. Disconnect
+  # the AC, fans and anything on the spares first. The spares go back to how
+  # they were before the test.
   - id: relay_click_test
     mode: single
     then:
@@ -879,7 +922,12 @@ script:
                 level: WARN
                 format: "Relay Click Test: set Test Mode to Manual Relays first."
           else:
-            - logger.log: "Relay Click Test: Heater (AC) relay for 2 s, then External Fans relay for 2 s."
+            - logger.log: "Relay Click Test: Heater (AC), External Fans, Spare 1 and Spare 2 relays, 2 s each."
+            - lambda: |-
+                id(spare1_was_on) = id(spare_1).state;
+                id(spare2_was_on) = id(spare_2).state;
+            - switch.turn_off: spare_1
+            - switch.turn_off: spare_2
             - switch.turn_off: ext_fans
             - lambda: "id(relay_test_running) = true;"
             - switch.turn_on: heater
@@ -890,6 +938,17 @@ script:
             - switch.turn_on: ext_fans
             - delay: 2s
             - switch.turn_off: ext_fans
+            - delay: 1s
+            - switch.turn_on: spare_1
+            - delay: 2s
+            - switch.turn_off: spare_1
+            - delay: 1s
+            - switch.turn_on: spare_2
+            - delay: 2s
+            - switch.turn_off: spare_2
+            - lambda: |-
+                if (id(spare1_was_on)) id(spare_1).turn_on();
+                if (id(spare2_was_on)) id(spare_2).turn_on();
             - logger.log: "Relay Click Test done."
   # Show each OLED page for 2 s, in order (turns the display on first).
   - id: display_test
@@ -1185,7 +1244,7 @@ interval:
   # Relay board check: read back the XL9535's output and direction registers.
   # No answer for relay_fault_ticks checks -> Relay Fault. An answer that
   # does not match what the switches say (the board lost power and reset,
-  # leaving its pins as inputs) -> put both relays back as they should be.
+  # leaving its pins as inputs) -> put all four relays back as they should be.
   - interval: 5s
     then:
       - lambda: |-
@@ -1203,8 +1262,11 @@ interval:
           const bool active_low = ${relay_active_low};
           const bool heat_level = id(heater).state != active_low;
           const bool fans_level = id(ext_fans).state != active_low;
-          const uint8_t want = (heat_level ? 0x01 : 0) | (fans_level ? 0x02 : 0);
-          if ((cfg & 0x03) == 0 && (out & 0x03) == want) return;
+          const bool sp1_level = id(spare_1).state != active_low;
+          const bool sp2_level = id(spare_2).state != active_low;
+          const uint8_t want = (heat_level ? 0x01 : 0) | (fans_level ? 0x02 : 0) |
+                               (sp1_level ? 0x04 : 0) | (sp2_level ? 0x08 : 0);
+          if ((cfg & 0x0F) == 0 && (out & 0x0F) == want) return;
 
           ESP_LOGW("relay", "Relay board out of step (output 0x%02X, direction 0x%02X); restoring relays.", out, cfg);
           // Turn off the relay that should be off before turning on the other, so the AC and
@@ -1216,8 +1278,9 @@ interval:
             id(relay_board).digital_write(0, heat_level);
             id(relay_board).digital_write(1, fans_level);
           }
-          id(relay_board).pin_mode(0, gpio::FLAG_OUTPUT);
-          id(relay_board).pin_mode(1, gpio::FLAG_OUTPUT);
+          id(relay_board).digital_write(2, sp1_level);
+          id(relay_board).digital_write(3, sp2_level);
+          for (uint8_t pin = 0; pin < 4; pin++) id(relay_board).pin_mode(pin, gpio::FLAG_OUTPUT);
   - interval: 5s
     then:
       - lambda: |-

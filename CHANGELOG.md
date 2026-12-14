@@ -2,6 +2,13 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.13.0 — 2026-12-14
+
+### Added
+- **Spare 1** and **Spare 2** switches in Controls for the relay board's other two relays (A2, A3). Manual only: the control loop, Power Switch and Test Mode leave them alone. They start off on a new board and keep their setting across reboots.
+- The **Relay Click Test** now pulses all four relays: Heater (AC), External Fans, Spare 1, Spare 2 (2 s each). The spares go back to how they were before the test.
+- The relay board watchdog checks and restores all four relays after a board reset.
+
 ## v2.12.0 — 2026-12-13
 
 ### Added
