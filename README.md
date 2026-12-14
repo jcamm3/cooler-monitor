@@ -6,6 +6,8 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 
 ![Web page](docs/web-ui.png)
 
+**How to use it:** see the [how-to guide](docs/HOWTO.md) for the web page, settings, alerts and troubleshooting.
+
 ## Features
 
 - **3× DS18B20** Dallas 1-Wire digital temperature sensors (Room, Fins, Outside)
@@ -81,7 +83,7 @@ Fit a CR1220 coin cell in the expansion board so the RTC keeps time through powe
 
 The main interval (5 s) runs a state machine. Higher items win:
 
-1. **Power off** → heater and fans off; deadband and manual deadband cleared.
+1. **Power off** (bench mode) → no automatic control: the AC and fans were turned off once when the Power Switch went off, and after that the relays are left to manual switching and the Relay Click Test; deadband and manual deadband cleared.
 2. **Probe fault** (Room or Fins with no reading for 30 s) → heater and fans off until the probe reads again.
 3. **Manual Deadband** → heater and fans off.
 4. **Freeze Recovery** (fins ≤ 32 °F) → heater and fans off for at least 60 s, then until the fins read above `32 + margin`.
