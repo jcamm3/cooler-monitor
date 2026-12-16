@@ -2,6 +2,12 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.17.0 — 2026-12-16
+
+### Added
+- **AC Discharge Temperature** in Measurements, from the old Outside DS18B20 (`0x0e0417a116ffff28`), now clipped in the AC's outlet air. Monitoring only: it takes no part in the control loop or Sensor Fault.
+- **AC Temperature Drop** in Measurements: Room minus AC Discharge while the AC runs (blank while it rests), to show whether the AC is really cooling.
+
 ## v2.16.0 — 2026-12-16
 
 ### Changed

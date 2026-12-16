@@ -38,6 +38,8 @@ The top card shows the device's main readings in large tiles with short live cha
 
 **Hold everything off for a while.** Turn on **Manual Deadband**: the AC and fans stay off until you turn it off.
 
+**Is the AC really cooling?** **AC Discharge Temperature** is the air coming out of the AC, and **AC Temperature Drop** is how much colder that air is than the room, shown only while the AC runs. Note the drop your AC gives when it's working well; if it shrinks over time, clean the filter and check for ice before it gets bad enough to trip AC Not Cooling.
+
 **Spare 1 and Spare 2** are the relay board's other two relays. Switch them by hand; nothing on the device changes them, and they keep their setting through restarts.
 
 **The OLED** cycles through 8 pages every 10 seconds (clock, what's running, target, the three temperatures, hysteresis, freeze margin). A short press of the board button wakes it and shows the next page. **OLED Display** turns it off.
@@ -113,6 +115,7 @@ If a new version doesn't start properly, the board goes back to the version it w
 | Fans and AC never run together | That's by design: the two relays are interlocked. |
 | **Relay Fault** is on | The relay board stopped answering on I2C. Check its 4-pin lead and power. If it lost power and comes back, the device puts all four relays back as they should be. |
 | A relay's LED lights but the relay doesn't click | The relay board isn't getting a steady 5 V. Measure VCC at the board with a relay on: it should stay at 4.75 V or more. Feed it from its own 5 V supply (1 A or more) with GND tied to the XIAO's GND. |
+| **AC Temperature Drop** is small or near 0 while the AC runs | The AC is moving air but not cooling it: dirty filter, ice on the coil, or a refrigerant problem. If the drop is fine but the room still warms, check the door and the AC's size for the room. |
 | Heater (AC) turns itself straight back off when you switch it on | The AC rest guard: the AC rested less than 3 minutes. The Log says how long it has rested. Wait, or turn the Power Switch off for bench work. |
 | The web page won't open | Check the device has power and that you're on the same network. In Home Assistant, **Status** off means it's offline. If it can't reach Wi-Fi it starts its fallback hotspot (see [Open the web page](#open-the-web-page)). |
 | The page loads but values don't change, or the dot is red | The device takes only a few page connections at a time. Close other tabs showing it and reload. |

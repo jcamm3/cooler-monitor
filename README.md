@@ -2,7 +2,7 @@
 
 Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Two DS18B20 probes (room, fins) and an SHT30 temperature and humidity probe (outside air) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.
 
-**Version 2.16.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
+**Version 2.17.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ![Web page](docs/web-ui.png)
 
@@ -10,7 +10,7 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 
 ## Features
 
-- **2× DS18B20** Dallas 1-Wire digital temperature sensors (Room, Fins)
+- **3× DS18B20** Dallas 1-Wire digital temperature sensors (Room, Fins, AC Discharge)
 - **SHT30** temperature and humidity probe for the outside air (Outside Temperature and **Outside Humidity**)
 - **SSD1306 OLED** 128×64 display with 8 rotating status pages
 - **SNTP** time sync (America/New_York), kept in the expansion board's **PCF8563 RTC** so the clock and logic have the time without Wi-Fi
@@ -39,7 +39,7 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 |---|---|
 | Microcontroller | Seeed Studio XIAO ESP32-C6 (built-in antenna) |
 | Carrier | Seeed Studio Expansion Board Base for XIAO: SSD1306 OLED 128×64, PCF8563 RTC, passive buzzer, user button |
-| Temperature Sensors | DS18B20 Dallas 1-Wire × 2 (Room, Fins), 4.7 kΩ pull-up to 3.3 V |
+| Temperature Sensors | DS18B20 Dallas 1-Wire × 3 (Room, Fins, AC Discharge), 4.7 kΩ pull-up to 3.3 V |
 | Outside air | SHT30 temperature and humidity probe, I2C address 0x44, powered from 3.3 V |
 | Relay Board | XL9535-K2V5 4-channel I2C relay board (5 V, 10 A contacts), I2C address 0x20: relay A0 = Heater (AC), A1 = External Fans, A2 = Spare 1, A3 = Spare 2 |
 | AC Sensor Bias Resistors | 2× 10Ω 5W Axial Ceramic Cement resistors wired in parallel (5Ω / 5W combined), powered by 5V DC, switched by the Heater (AC) Relay |
@@ -155,6 +155,8 @@ The two 10Ω 5W ceramic cement resistors are wired in parallel (5Ω combined) an
 - Combined (parallel): 5Ω, 1A, 5W
 - Both resistors operate well within their 5W rating
 
+**AC Discharge Temperature** (monitoring only) comes from a DS18B20 clipped in the cold air leaving the AC, a few inches from its grille and out of direct contact with the fins. **AC Temperature Drop** is Room minus AC Discharge while the AC runs (blank while it rests). A healthy AC holds a steady drop; one that shrinks over the weeks is losing capacity (dirty filter, ice building, low refrigerant). Once you know your AC's normal drop, it can become a "weak cooling" alert.
+
 ## Sensor Addresses (DS18B20)
 
 Update these in `cooler-monitor.yaml` to match your physical sensors:
@@ -163,6 +165,7 @@ Update these in `cooler-monitor.yaml` to match your physical sensors:
 |---|---|
 | Room | `0x690417a1115aff28` |
 | Fins | `0x990417a10ca3ff28` |
+| AC Discharge | `0x0e0417a116ffff28` (was Outside before 2.16.0) |
 
 Outside is the SHT30 on I2C (address 0x44), not a DS18B20.
 
