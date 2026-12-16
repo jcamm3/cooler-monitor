@@ -24,12 +24,11 @@ The top card shows the device's main readings in large tiles with short live cha
 |---|---|
 | Top card | **Room Status** (Above Target, Ok, Below Target) and the Room, Fins and Outside temperatures |
 | **Measurements** | **Currently Running** (AC, Fans, Deadband, Freeze Recovery, Sensor Fault, Off…) and **Freeze Recovery** |
-| **Alerts** | Test Mode On, Sensor Fault, Relay Fault, Room Too Warm, Room Too Cold, AC Not Cooling |
+| **Alerts** | Sensor Fault, Relay Fault, Room Too Warm, Room Too Cold, AC Not Cooling |
 | **Controls** | Power Switch, Heater (AC), External Fans, Spare 1, Spare 2, Manual Deadband and the Thermostat |
 | **Settings** | Target Temperature, Hysteresis Range, Freeze Recovery Margin and the alert limits |
-| **Device** | Board Button, Onboard LED, OLED Display, Alert Sounds, Restart, Safe Mode, Test Alert Sound |
-| **Diagnostics** | Status, Uptime, WiFi Signal, Internal Temperature, IP Address, Version, Reset Reason |
-| **Test** (folded) | Test Mode and the bench-test tools |
+| **Device** | Board Button, Onboard LED, OLED Display, Alert Sounds, Restart, Safe Mode, Test Alert Sound, Relay Click Test, Play All Alert Sounds, Show All Display Pages |
+| **Diagnostics** | Status, Uptime, WiFi Signal, Internal Temperature, IP Address, Version, Reset Reason, AC Rest Remaining, Log Level |
 
 ## Everyday use
 
@@ -52,7 +51,7 @@ The **Power Switch** is the first row of **Controls**. It pauses the device with
 With the Power Switch **off**, the device is in bench mode:
 
 - The AC and fans turn off once, then all automatic control stops: no control loop, alerts, freeze guard or AC rest countdown.
-- You can switch every relay by hand, and **Relay Click Test** runs without Test Mode.
+- You can switch every relay by hand, and **Relay Click Test** runs.
 - Only the interlock stays (the AC and fans are never on together). **Disconnect the AC before switching it by hand**: nothing stops it short-cycling.
 - The OLED goes off and the LED blinks.
 
@@ -69,9 +68,8 @@ Each alert is an on/off sensor in the **Alerts** card that Home Assistant can no
 | **AC Not Cooling** | The AC has been on 15 minutes but the fins aren't at least 5 °F colder than the room | Check AC power, ice on the fins, and the bias resistors. |
 | **Sensor Fault** | The Room or Fins probe has no reading for 30 s | See Troubleshooting. The AC and fans are held off meanwhile. |
 | **Relay Fault** | The relay board hasn't answered for 15 s | Check the relay board's power and I2C lead. The relays stay where they were until it answers. |
-| **Test Mode On** | Test Mode is on | Turn it off when you're done (it also turns itself off after 30 minutes). |
 
-Room Too Warm, Room Too Cold and AC Not Cooling stay off while the Power Switch is off, during a Sensor Fault and in Test Mode.
+Room Too Warm, Room Too Cold and AC Not Cooling stay off while the Power Switch is off, and during a Sensor Fault.
 
 ## Settings
 
@@ -85,12 +83,7 @@ Room Too Warm, Room Too Cold and AC Not Cooling stay off while the Power Switch 
 
 ## Testing on the bench
 
-Open the **Test** card. **Test Mode** has three settings and turns itself Off after 30 minutes and at every restart:
-
-- **Manual Relays**: the control loop lets go of the AC and fans so you can switch them by hand. The interlock, freeze guard and AC rest guard still apply. **AC Rest Remaining** counts down until the AC may start.
-- **Simulated Readings**: the control loop runs on **Simulated Room**, **Simulated Fins** and **Simulated Outside** instead of the probes. Example: Room 40 and Outside 70 starts the AC (after its rest); Outside 15 hands over to the fans; Fins 30 starts freeze recovery.
-
-Test tools: **Relay Click Test** clicks Heater (AC), External Fans, Spare 1 and Spare 2 in turn, 2 s each (Power Switch off or Manual Relays; disconnect the loads first). **Play All Alert Sounds** plays every buzzer pattern. **Show All Display Pages** steps through the OLED pages.
+Turn the **Power Switch** off first (see above), and disconnect the loads. Then, in **Device**: **Relay Click Test** clicks Heater (AC), External Fans, Spare 1 and Spare 2 in turn, 2 s each. **Play All Alert Sounds** plays every buzzer pattern. **Show All Display Pages** steps through the OLED pages. **AC Rest Remaining** in Diagnostics counts down until the AC may start again.
 
 ## Device and Diagnostics
 

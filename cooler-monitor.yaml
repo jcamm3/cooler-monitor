@@ -63,7 +63,6 @@ substitutions:
   probe_fault_ticks: "6"     # 5 s control ticks with no reading before a probe counts as failed (6 = 30 s)
   relay_fault_ticks: "3"     # 5 s checks the relay board must miss in a row before Relay Fault (3 = 15 s)
   relay_active_low: "false"  # "true" if the relay board turns a relay ON with a LOW output (relays on at boot)
-  test_mode_alert_group: alerts   # common/test_mode.yaml: put "Test Mode On" with the other alerts
 
 # === ESPHome Core Configuration ===
 esphome:
@@ -72,7 +71,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.14.1"
+    version: "2.15.0"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -115,7 +114,7 @@ api:
         song_str: string
       then:
         - rtttl.play:
-            id: buzzer_rtttl
+            id: rtttl_buzzer
             rtttl: !lambda 'return song_str;'
 
 ota:
@@ -130,9 +129,6 @@ wifi:
   ap:
     ssid: "Cooler Fallback Hotspot"
     password: !secret wifi_ap_password
-  # 0s = never reboot on Wi-Fi loss: a reboot resets the outputs, and the control
-  # logic runs on its own without the network.
-  reboot_timeout: 0s
 
 captive_portal:
 
@@ -140,7 +136,6 @@ packages:
   web_ui: !include common/web_ui.yaml
   system: !include common/system.yaml
   power: !include common/power.yaml
-  test_mode: !include common/test_mode.yaml
 
 # === Web Server ===
 # Web page groups: the core groups from common/system.yaml.
@@ -195,7 +190,7 @@ globals:
   - id: ext_fault_count # Consecutive control ticks with no Outside reading (alert only; fans just won't start).
     type: int
     initial_value: '0'
-  - id: ctl_room # Readings the control loop used last (simulated ones in Test Mode: Simulated Readings).
+  - id: ctl_room # Readings the control loop used last (shown on the OLED and in Room Status).
     type: float
     initial_value: 'NAN'
   - id: ctl_fins
@@ -292,52 +287,6 @@ number:
     web_server:
       sorting_group_id: common_settings
 
-  # --- Test Mode: Simulated Readings (used only while Test Mode is Simulated Readings) ---
-  - platform: template
-    name: "Simulated Room"
-    id: test_room
-    unit_of_measurement: "°F"
-    icon: "mdi:thermometer"
-    optimistic: true
-    min_value: -20
-    max_value: 120
-    step: 0.5
-    initial_value: 40
-    restore_value: false
-    mode: box
-    web_server:
-      sorting_group_id: test
-      sorting_weight: 10
-  - platform: template
-    name: "Simulated Fins"
-    id: test_fins
-    unit_of_measurement: "°F"
-    icon: "mdi:thermometer-low"
-    optimistic: true
-    min_value: -20
-    max_value: 120
-    step: 0.5
-    initial_value: 38
-    restore_value: false
-    mode: box
-    web_server:
-      sorting_group_id: test
-      sorting_weight: 11
-  - platform: template
-    name: "Simulated Outside"
-    id: test_ext
-    unit_of_measurement: "°F"
-    icon: "mdi:thermometer-lines"
-    optimistic: true
-    min_value: -20
-    max_value: 120
-    step: 0.5
-    initial_value: 60
-    restore_value: false
-    mode: box
-    web_server:
-      sorting_group_id: test
-      sorting_weight: 12
 # === 1-Wire Sensors ===
 one_wire:
   - platform: gpio
@@ -374,7 +323,7 @@ output:
     pin: GPIO21                      # D3 / A3, expansion board buzzer
 
 rtttl:
-  id: buzzer_rtttl
+  id: rtttl_buzzer
   output: buzzer_pwm
   gain: 60%
 
@@ -443,7 +392,7 @@ binary_sensor:
             switch.is_on: alert_sounds
           then:
             - rtttl.play:
-                id: buzzer_rtttl
+                id: rtttl_buzzer
                 rtttl: "relay:d=8,o=5,b=120:a,c6,a,c6,a,c6"
     on_release:
       - logger.log:
@@ -459,7 +408,7 @@ binary_sensor:
     device_class: problem
     icon: "mdi:thermometer-high"
     lambda: |-
-      if (!id(power_switch).state || id(sensor_fault) || id(test_mode_index) != 0) return false;
+      if (!id(power_switch).state || id(sensor_fault)) return false;
       float r = id(room_temp).state, lim = id(target_temp).state + id(too_warm_margin).state;
       if (std::isnan(r) || std::isnan(lim)) return false;
       return id(room_too_warm).state ? r > lim - 1.0f : r > lim;
@@ -475,7 +424,7 @@ binary_sensor:
             switch.is_on: alert_sounds
           then:
             - rtttl.play:
-                id: buzzer_rtttl
+                id: rtttl_buzzer
                 rtttl: "warm:d=8,o=6,b=140:e,c,e,c"
     web_server:
       sorting_group_id: alerts
@@ -487,7 +436,7 @@ binary_sensor:
     device_class: problem
     icon: "mdi:snowflake-alert"
     lambda: |-
-      if (!id(power_switch).state || id(sensor_fault) || id(test_mode_index) != 0) return false;
+      if (!id(power_switch).state || id(sensor_fault)) return false;
       float r = id(room_temp).state, lim = id(too_cold_limit).state;
       if (std::isnan(r) || std::isnan(lim)) return false;
       return id(room_too_cold).state ? r < lim + 1.0f : r < lim;
@@ -503,7 +452,7 @@ binary_sensor:
             switch.is_on: alert_sounds
           then:
             - rtttl.play:
-                id: buzzer_rtttl
+                id: rtttl_buzzer
                 rtttl: "cold:d=8,o=5,b=140:c,e,c,e"
     web_server:
       sorting_group_id: alerts
@@ -516,7 +465,7 @@ binary_sensor:
     device_class: problem
     icon: "mdi:air-conditioner"
     lambda: |-
-      if (!id(power_switch).state || id(sensor_fault) || id(test_mode_index) != 0 || !id(heater).state) return false;
+      if (!id(power_switch).state || id(sensor_fault) || !id(heater).state) return false;
       float r = id(room_temp).state, f = id(fins_temp).state;
       if (std::isnan(r) || std::isnan(f)) return false;
       return f > r - 5.0f;
@@ -532,7 +481,7 @@ binary_sensor:
             switch.is_on: alert_sounds
           then:
             - rtttl.play:
-                id: buzzer_rtttl
+                id: rtttl_buzzer
                 rtttl: "ac:d=4,o=5,b=100:c,p,c,p,c"
     web_server:
       sorting_group_id: alerts
@@ -572,7 +521,7 @@ binary_sensor:
 
 # === Sensors ===
 sensor:
-  # Test card: seconds until the AC may start again (its min_ac_off_s rest);
+  # Diagnostics: seconds until the AC may start again (its min_ac_off_s rest);
   # 0 when it may start now or is running. A Heater (AC) turn-on before 0 is refused.
   - platform: template
     name: "AC Rest Remaining"
@@ -586,8 +535,7 @@ sensor:
       const uint32_t rested_s = (millis() - id(ac_last_change)) / 1000;
       return rested_s >= ${min_ac_off_s} ? 0 : ${min_ac_off_s} - (int) rested_s;
     web_server:
-      sorting_group_id: test
-      sorting_weight: 1
+      sorting_group_id: common_diagnostics
   - platform: dallas_temp
     address: 0x690417a1115aff28 # ROOM_SENSOR
     one_wire_id: dallas_1
@@ -669,8 +617,8 @@ switch:
     # Timestamp every real change (control loop, interlock or manual) for the AC minimum run/rest times.
     on_turn_on:
       # AC rest guard: a Heater (AC) turn-on before the AC has rested min_ac_off_s is
-      # turned straight back off, whoever asked for it (Home Assistant, the web page,
-      # Test Mode). The control loop already waits, so this only catches manual use.
+      # turned straight back off, whoever asked for it (Home Assistant or the web
+      # page). The control loop already waits, so this only catches manual use.
       # The Relay Click Test's 2 s pulse is let through, and so is everything while
       # the Power Switch is off (bench testing: all control code stopped).
       - lambda: |-
@@ -707,8 +655,8 @@ switch:
       - logger.log: "Outside Fans Turned Off!"
     web_server:
       sorting_group_id: common_controls
-  # Spare relays A2 and A3: manual only. The control loop, the Power Switch and
-  # Test Mode leave them alone; they keep their setting across reboots.
+  # Spare relays A2 and A3: manual only. The control loop and the Power Switch
+  # leave them alone; they keep their setting across reboots.
   - platform: gpio
     pin:
       xl9535: relay_board
@@ -780,14 +728,14 @@ switch:
 
 # === Buttons ===
 button:
-  # --- Test tools (Test card) ---
+  # --- Bench tools (Device card) ---
   - platform: template
-    name: "Relay Click Test"       # needs Test Mode: Manual Relays
+    name: "Relay Click Test"       # needs the Power Switch off
     icon: "mdi:electric-switch"
     on_press:
       - script.execute: relay_click_test
     web_server:
-      sorting_group_id: test
+      sorting_group_id: common_device
       sorting_weight: 20
   - platform: template
     name: "Play All Alert Sounds"
@@ -795,7 +743,7 @@ button:
     on_press:
       - script.execute: sound_test
     web_server:
-      sorting_group_id: test
+      sorting_group_id: common_device
       sorting_weight: 21
   - platform: template
     name: "Show All Display Pages"
@@ -803,7 +751,7 @@ button:
     on_press:
       - script.execute: display_test
     web_server:
-      sorting_group_id: test
+      sorting_group_id: common_device
       sorting_weight: 22
   - platform: template
     name: "Test Alert Sound"
@@ -857,31 +805,11 @@ climate:
 
 # === Scripts ===
 script:
-  # Test Mode changed (common/test_mode.yaml), including back to Off: stop any
-  # relay test, start from both relays off and no deadband, and beep (rising =
-  # on, falling = off) if Alert Sounds is on. In Simulated Readings the control
-  # loop then runs on the Simulated numbers; in Manual Relays it leaves the
-  # relays alone.
-  - id: test_mode_changed
-    then:
-      - script.stop: relay_click_test
-      - lambda: |-
-          id(relay_test_running) = false;
-          id(deadband_state) = false;
-      - switch.turn_off: ext_fans
-      - switch.turn_off: heater
-      - if:
-          condition:
-            switch.is_on: alert_sounds
-          then:
-            - rtttl.play: !lambda |-
-                return id(test_mode_index) != 0 ? std::string("teston:d=16,o=6,b=200:c,e,g")
-                                                : std::string("testoff:d=16,o=6,b=200:g,e,c");
   # Play every alert sound in turn, 1 s apart, even with Alert Sounds off.
   - id: sound_test
     mode: single
     then:
-      - logger.log: "Alert sounds: freeze recovery, probe fault, relay fault, room too warm, room too cold, AC not cooling, Test Mode."
+      - logger.log: "Alert sounds: freeze recovery, probe fault, relay fault, room too warm, room too cold, AC not cooling."
       - rtttl.play: "freeze:d=8,o=6,b=140:c,p,c,p,c"
       - wait_until:
           not: rtttl.is_playing
@@ -903,25 +831,20 @@ script:
           not: rtttl.is_playing
       - delay: 1s
       - rtttl.play: "ac:d=4,o=5,b=100:c,p,c,p,c"
-      - wait_until:
-          not: rtttl.is_playing
-      - delay: 1s
-      - rtttl.play: "teston:d=16,o=6,b=200:c,e,g"
   # Relay Click Test: pulse the Heater (AC), External Fans, Spare 1 and Spare 2
   # relays in turn, 2 s each, to check the wiring and the relay board. Only
-  # with the Power Switch off or in Test Mode: Manual Relays, so the control
-  # loop doesn't fight it. Disconnect the AC, fans and anything on the spares
+  # with the Power Switch off, so the control loop doesn't fight it. Disconnect the AC, fans and anything on the spares
   # first. The spares go back to how they were before the test.
   - id: relay_click_test
     mode: single
     then:
       - if:
           condition:
-            lambda: "return id(test_mode_index) != 1 && id(power_switch).state;"
+            lambda: "return id(power_switch).state;"
           then:
             - logger.log:
                 level: WARN
-                format: "Relay Click Test: turn the Power Switch off (or set Test Mode to Manual Relays) first."
+                format: "Relay Click Test: turn the Power Switch off first."
           else:
             - logger.log: "Relay Click Test: Heater (AC), External Fans, Spare 1 and Spare 2 relays, 2 s each."
             - lambda: |-
@@ -1048,7 +971,7 @@ script:
           condition:
             # Stay in recovery while the fins are cold or have no reading (NaN would end it early).
             lambda: |-
-              float f = id(ctl_fins);   // the fins reading the control loop uses (simulated in Test Mode)
+              float f = id(ctl_fins);   // the fins reading the control loop used last
               return isnan(f) || f <= ${freeze_temp} + id(safety_margin).state;
           then: # Logic to recover from fins freezing.
             - delay: 60s
@@ -1093,8 +1016,6 @@ text_sensor:
       } else {
         s = "Off";
       }
-      if (id(test_mode_index) == 1) return {"Test: Manual Relays"};
-      if (id(test_mode_index) == 2) return {"Test: " + s};
       return {s};
     update_interval: 5s
     web_server:
@@ -1105,7 +1026,7 @@ text_sensor:
     icon: "mdi:earth"
     lambda: |-
       // Where the room sits against the target band (target ± hysteresis), on the
-      // reading the control loop uses (simulated in Test Mode: Simulated Readings).
+      // reading the control loop used last.
       const float room = id(ctl_room);
       if (id(sensor_fault)) return {"Sensor Fault"};
       if (isnan(room)) return {"Unknown"};
@@ -1140,7 +1061,6 @@ display:
     i2c_id: bus_a
     id: oled_display
     auto_clear_enabled: True
-    show_test_card: false
     pages:
       - id: page1 
         lambda: |-
@@ -1159,9 +1079,7 @@ display:
           }
       - id: page2
         lambda: |-
-          const int test = id(test_mode_index);
-          it.printf(it.get_width() / 2, 8, id(roboto_medium), TextAlign::TOP_CENTER, "%s",
-                    test == 1 ? "Test Mode" : test == 2 ? "Simulated" : "Currently Running");
+          it.printf(it.get_width() / 2, 8, id(roboto_medium), TextAlign::TOP_CENTER, "Currently Running");
           std::string status_text;
           if (id(relay_fault)) {
             status_text = "RELAY FAULT";
@@ -1180,7 +1098,6 @@ display:
           } else {
             status_text = "OFF";
           }
-          if (test == 1) status_text = "MANUAL";
           it.printf(it.get_width() / 2, it.get_height() - 4, id(bebasneue_medium), TextAlign::BASELINE_CENTER, "%s", status_text.c_str());
       - id: page3 
         lambda: |-
@@ -1244,7 +1161,7 @@ interval:
           if (id(probe_fault_alerted)) return;
           id(probe_fault_alerted) = true;
           ESP_LOGW("probe", "A temperature probe has no reading.");
-          if (id(alert_sounds).state) id(buzzer_rtttl).play("fault:d=4,o=5,b=100:a,p,a,p,a");
+          if (id(alert_sounds).state) id(rtttl_buzzer).play("fault:d=4,o=5,b=100:a,p,a,p,a");
   - interval: 10s
     then:
       - if:
@@ -1299,19 +1216,15 @@ interval:
       - lambda: |-
           // Control state machine. Priority (highest first):
           //   1. Power off        -> hands off: no control, relays switched by hand
-          //   T. Test Mode, Manual Relays -> hands off the relays (freeze guard only)
           //   2. Probe fault      -> heater and fans off (Room or Fins no reading for ${probe_fault_ticks} ticks)
           //   3. Manual deadband  -> heater and fans off
           //   4. Freeze recovery  -> heater and fans off until fins > ${freeze_temp} + margin
           //   5. Band control     -> cool with outside-air fans or the AC between the lower and upper thresholds
           // Relay states are read live from the switches, so no decision uses a stale snapshot.
           const uint32_t now = millis();
-          // Test Mode (common/test_mode.yaml): 0 Off, 1 Manual Relays, 2 Simulated Readings.
-          const int test = id(test_mode_index);
-          const bool sim = test == 2;
-          const float room = sim ? id(test_room).state : id(room_temp).state;
-          const float fins = sim ? id(test_fins).state : id(fins_temp).state;
-          const float ext = sim ? id(test_ext).state : id(ext_temp).state;
+          const float room = id(room_temp).state;
+          const float fins = id(fins_temp).state;
+          const float ext = id(ext_temp).state;
           id(ctl_room) = room;
           id(ctl_fins) = fins;
           id(ctl_ext) = ext;
@@ -1391,17 +1304,6 @@ interval:
           if (!id(power_switch).state) {
             id(deadband_state) = false;
             id(manual_deadband_state) = false;
-            return;
-          }
-
-          // Test Mode, Manual Relays: the relays are switched by hand. Only the safety
-          // guards run: the interlock (in the switches), the AC rest time (in the Heater
-          // switch) and freeze protection here. Probe faults don't stop a test.
-          if (test == 1) {
-            if (id(heater).state && !isnan(fins) && fins <= ${freeze_temp}) {
-              ESP_LOGW("logic", "Test Mode: fins at %.1f°F, Heater (AC) turned off.", fins);
-              ac_off(true);
-            }
             return;
           }
 

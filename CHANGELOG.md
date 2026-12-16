@@ -2,6 +2,18 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.15.0 — 2026-12-15
+
+### Removed
+- **Test Mode** and the **Test** card (esphome-common `test_mode.yaml`). Power Switch off has been a full bench mode since v2.14.0, which covers Manual Relays; Simulated Readings was the only thing it added. Gone from Home Assistant: **Test Mode**, **Test Mode On**, **Simulated Room**, **Simulated Fins**, **Simulated Outside**.
+
+### Changed
+- **Relay Click Test**, **Play All Alert Sounds** and **Show All Display Pages** move to **Device**; **AC Rest Remaining** moves to **Diagnostics**. Relay Click Test needs the Power Switch off.
+- Room Too Warm, Room Too Cold and AC Not Cooling now depend only on the Power Switch and Sensor Fault.
+- `wifi: reboot_timeout: 0s` now comes from esphome-common v2.11.0 (`system.yaml`); the device's own line is removed. No change in behaviour.
+- Removed `show_test_card: false` from the display (it is the default).
+- The buzzer's RTTTL id is `rtttl_buzzer`, as on the other devices (was `buzzer_rtttl`).
+
 ## v2.14.1 — 2026-12-14
 
 ### Changed

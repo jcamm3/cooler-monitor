@@ -2,7 +2,7 @@
 
 Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Three DS18B20 probes (room, fins, outside) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.
 
-**Version 2.14.1** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
+**Version 2.15.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ![Web page](docs/web-ui.png)
 
@@ -17,7 +17,7 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 - **Home Assistant API** integration with encrypted connection
 - **Thermostat entity** for Home Assistant's thermostat card: Cool/Off switches the Power Switch, the setpoint is Target Temperature (34–121 °F), and the action shows Cooling (AC), Fan (outside-air fans), Idle or Off. It runs no logic of its own; the control loop below does the work.
 - **Heater + External Fan** relay control with interlock
-- **Spare 1 / Spare 2**: the board's other two relays (A2, A3), switched by hand only from the web page or Home Assistant (Controls). The control loop, Power Switch and Test Mode leave them alone, and they keep their setting across reboots
+- **Spare 1 / Spare 2**: the board's other two relays (A2, A3), switched by hand only from the web page or Home Assistant (Controls). The control loop and the Power Switch leave them alone, and they keep their setting across reboots
 - **Freeze Recovery** mode — pauses cooling when fins ≤ 32 °F until fins warm above recovery threshold
 - **Manual Deadband** switch — forces heater and fans off for scheduled/manual override
 - **Compressor protection** — the AC runs at least 2 minutes and rests at least 3 minutes between runs, including after a reboot or power cut
@@ -96,28 +96,15 @@ The main interval (5 s) runs a state machine. Higher items win:
 
 The AC (bias-resistor relay) always gets its minimum run time (120 s) and rest time (180 s), except for safety stops (power off, probe fault, manual deadband, freeze recovery), which turn it off at once. The 180 s rest also applies after every boot. The tunables are in the `substitutions:` block at the top of `cooler-monitor.yaml`.
 
-## Test Mode
+## Bench testing
 
-The **Test** card (from esphome-common's `test_mode.yaml`) is for bench tests. **Test Mode** has three settings:
+Turn the **Power Switch** off for bench work (see Features): all control stops and every relay can be switched by hand. The bench tools are in **Device**:
 
-| Setting | What happens |
-|---|---|
-| **Off** | Normal control. |
-| **Manual Relays** | The control loop leaves Heater (AC) and External Fans alone, so you switch them by hand. |
-| **Simulated Readings** | The control loop runs as normal, on **Simulated Room**, **Simulated Fins** and **Simulated Outside** instead of the probes. The OLED, Room Status and freeze recovery use the simulated values too. It works with the probes unplugged. |
-
-- Every change of Test Mode, including back to Off, starts with both relays off and no deadband. Test Mode is **Off after every reboot** and turns itself **Off after 30 minutes**.
-- While Test Mode is on, Currently Running starts with **Test:** and the OLED's second page shows **Test Mode** or **Simulated**. Entering and leaving beeps (rising = on, falling = off) if Alert Sounds is on. **Test Mode On** is in the Alerts group, and Room Too Warm, Room Too Cold and AC Not Cooling stay quiet during tests.
-- Still active in Manual Relays: the interlock (the AC and fans are never on together), freeze protection (the AC turns off if the fins reach 32 °F) and the **AC rest guard**. Not active: probe faults, so you can test with probes unplugged.
-- **AC rest guard (always on):** a Heater (AC) turn-on before the AC has rested 3 minutes is turned straight back off and logged, whoever asked for it. **AC Rest Remaining** on the Test card counts down the seconds until the AC may start (0 = it may start now). Entering or leaving Test Mode turns the AC off if it was running, which starts a new rest.
-
-Test buttons:
-
-- **Relay Click Test** (Power Switch off, or Test Mode: Manual Relays) pulses the Heater (AC), External Fans, Spare 1 and Spare 2 relays in turn, 2 s each. Disconnect the AC, fans and anything on the spares first; the spares go back to how they were afterwards. The 2 s AC pulse is let through the rest guard.
+- **Relay Click Test** (Power Switch off) pulses the Heater (AC), External Fans, Spare 1 and Spare 2 relays in turn, 2 s each. Disconnect the AC, fans and anything on the spares first; the spares go back to how they were afterwards. The 2 s AC pulse is let through the rest guard.
 - **Play All Alert Sounds** plays every buzzer pattern in turn, 1 s apart, even with Alert Sounds off.
 - **Show All Display Pages** shows each OLED page for 2 s.
 
-Example bench test in Simulated Readings: set Simulated Room to 40 and Simulated Outside to 70, and the AC starts (after its 3-minute rest); set Simulated Outside to 15, and the fans take over; set Simulated Fins to 30, and freeze recovery starts.
+**AC rest guard:** with the Power Switch on, a Heater (AC) turn-on before the AC has rested 3 minutes is turned straight back off and logged, whoever asked for it. **AC Rest Remaining** in Diagnostics counts down the seconds until the AC may start (0 = it may start now).
 
 ## Settings
 
