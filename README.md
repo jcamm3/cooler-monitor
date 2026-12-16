@@ -1,8 +1,8 @@
 # Cooler Monitor
 
-Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Three DS18B20 probes (room, fins, outside) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.
+Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Two DS18B20 probes (room, fins) and an SHT30 temperature and humidity probe (outside air) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.
 
-**Version 2.15.1** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
+**Version 2.16.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ![Web page](docs/web-ui.png)
 
@@ -10,7 +10,8 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 
 ## Features
 
-- **3× DS18B20** Dallas 1-Wire digital temperature sensors (Room, Fins, Outside)
+- **2× DS18B20** Dallas 1-Wire digital temperature sensors (Room, Fins)
+- **SHT30** temperature and humidity probe for the outside air (Outside Temperature and **Outside Humidity**)
 - **SSD1306 OLED** 128×64 display with 8 rotating status pages
 - **SNTP** time sync (America/New_York), kept in the expansion board's **PCF8563 RTC** so the clock and logic have the time without Wi-Fi
 - **Built-in web interface** (v3) with grouped, sortable controls
@@ -38,7 +39,8 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 |---|---|
 | Microcontroller | Seeed Studio XIAO ESP32-C6 (built-in antenna) |
 | Carrier | Seeed Studio Expansion Board Base for XIAO: SSD1306 OLED 128×64, PCF8563 RTC, passive buzzer, user button |
-| Temperature Sensors | DS18B20 Dallas 1-Wire × 3 (Room, Fins, Outside), 4.7 kΩ pull-up to 3.3 V |
+| Temperature Sensors | DS18B20 Dallas 1-Wire × 2 (Room, Fins), 4.7 kΩ pull-up to 3.3 V |
+| Outside air | SHT30 temperature and humidity probe, I2C address 0x44, powered from 3.3 V |
 | Relay Board | XL9535-K2V5 4-channel I2C relay board (5 V, 10 A contacts), I2C address 0x20: relay A0 = Heater (AC), A1 = External Fans, A2 = Spare 1, A3 = Spare 2 |
 | AC Sensor Bias Resistors | 2× 10Ω 5W Axial Ceramic Cement resistors wired in parallel (5Ω / 5W combined), powered by 5V DC, switched by the Heater (AC) Relay |
 
@@ -68,6 +70,19 @@ Fit a CR1220 coin cell in the expansion board so the RTC keeps time through powe
 - **The relays need a real 5 V.** The coils draw about 70–90 mA each and will not pull in reliably on 3.3 V or a sagging 5 V: the relay's LED lights but the relay doesn't click, on a different relay each time. Measure VCC at the relay board with a relay on; it should stay at 4.75 V or more. If it doesn't, feed the board from its own 5 V supply (1 A or more) with its GND tied to the XIAO's GND.
 - The A0, A1 and A2 address jumpers set the I2C address (all to GND = 0x20). If you change them, change `address:` under `xl9535:` to match. The boot log lists every I2C address found.
 - At first power-up, with the AC and fans disconnected, check that all four relays are off and that each one clicks for its own switch. If the relays are on at boot, the board is low-trigger: set `relay_active_low: "true"` under `substitutions:`.
+
+### SHT30 (Outside air)
+
+The Outside temperature comes from an SHT30 temperature and humidity probe on the I2C bus at address 0x44, which also gives **Outside Humidity**.
+
+| SHT30 wire | Colour | Connects to |
+|---|---|---|
+| VCC | Red | **3.3 V** (not 5 V: the probe's pull-ups would put 5 V on the I2C bus) |
+| GND | Black | GND |
+| SDA | Green | I2C SDA |
+| SCL | Yellow | I2C SCL |
+
+These are the colours on our probes; other makers differ, so check yours. Keep the cable as supplied (about 1.5 m) and don't extend it; the bus runs at 100 kHz for it. Put the probe head in the outside air the fans draw in, out of direct sun and rain.
 
 ## Getting Started
 
@@ -148,7 +163,8 @@ Update these in `cooler-monitor.yaml` to match your physical sensors:
 |---|---|
 | Room | `0x690417a1115aff28` |
 | Fins | `0x990417a10ca3ff28` |
-| Outside | `0x0e0417a116ffff28` |
+
+Outside is the SHT30 on I2C (address 0x44), not a DS18B20.
 
 ## Moving to another Home Assistant
 
