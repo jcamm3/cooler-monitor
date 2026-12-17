@@ -2,7 +2,7 @@
 
 Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Two DS18B20 probes (room, fins) and an SHT30 temperature and humidity probe (outside air) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.
 
-**Version 2.17.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
+**Version 2.18.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ![Web page](docs/web-ui.png)
 
@@ -18,7 +18,6 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 - **Home Assistant API** integration with encrypted connection
 - **Thermostat entity** for Home Assistant's thermostat card: Cool/Off switches the Power Switch, the setpoint is Target Temperature (34–121 °F), and the action shows Cooling (AC), Fan (outside-air fans), Idle or Off. It runs no logic of its own; the control loop below does the work.
 - **Heater + External Fan** relay control with interlock
-- **Spare 1 / Spare 2**: the board's other two relays (A2, A3), switched by hand only from the web page or Home Assistant (Controls). The control loop and the Power Switch leave them alone, and they keep their setting across reboots
 - **Freeze Recovery** mode — pauses cooling when fins ≤ 32 °F until fins warm above recovery threshold
 - **Manual Deadband** switch — forces heater and fans off for scheduled/manual override
 - **Compressor protection** — the AC runs at least 2 minutes and rests at least 3 minutes between runs, including after a reboot or power cut
@@ -29,7 +28,7 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 - **Alerts** for Home Assistant: **Room Too Warm** (above target + a margin for 30 min), **Room Too Cold** (below a floor for 10 min), **AC Not Cooling** (AC called 15 min but the fins aren't colder than the room) **Sensor Fault** and **Relay Fault** (relay board not answering on I2C for 15 s) in the Alerts group, with their limits in Settings
 - **Alert sounds** on the expansion board's buzzer: each alert, freeze recovery starting, a temperature probe with no reading for 30 s; **Alert Sounds** switch to mute, **Test Alert Sound** button
 - **Board button**: short press wakes the display and shows the next page; hold 3 s to toggle the Power Switch
-- **Relay board watchdog** — every 5 s the relay board is read back. If it stops answering for 15 s, **Relay Fault** turns on, the buzzer sounds and Currently Running shows **Relay Fault** (the relays stay where they were last set until it answers). If the board resets after a power blip, all four relays are put back as they should be.
+- **Relay board watchdog** — every 5 s the relay board is read back. If it stops answering for 15 s, **Relay Fault** turns on, the buzzer sounds and Currently Running shows **Relay Fault** (the relays stay where they were last set until it answers). If the board resets after a power blip, both relays are put back as they should be.
 - **Probe-fault fail-safe** — if the Room or Fins probe has no reading for 30 s, the heater and fans are held off and Currently Running shows **Sensor Fault**. A single missed reading is ignored, and the DS18B20's 85 °C power-on glitch value is discarded.
 - **Encrypted OTA updates** and a password-protected web UI
 
@@ -41,7 +40,7 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 | Carrier | Seeed Studio Expansion Board Base for XIAO: SSD1306 OLED 128×64, PCF8563 RTC, passive buzzer, user button |
 | Temperature Sensors | DS18B20 Dallas 1-Wire × 3 (Room, Fins, AC Discharge), 4.7 kΩ pull-up to 3.3 V |
 | Outside air | SHT30 temperature and humidity probe, I2C address 0x44, powered from 3.3 V |
-| Relay Board | XL9535-K2V5 4-channel I2C relay board (5 V, 10 A contacts), I2C address 0x20: relay A0 = Heater (AC), A1 = External Fans, A2 = Spare 1, A3 = Spare 2 |
+| Relay Board | 2-channel XL9535 I2C relay board (5 V coils), I2C address 0x20: relay A0 = Heater (AC), A1 = External Fans |
 | AC Sensor Bias Resistors | 2× 10Ω 5W Axial Ceramic Cement resistors wired in parallel (5Ω / 5W combined), powered by 5V DC, switched by the Heater (AC) Relay |
 
 ## Wiring
@@ -69,7 +68,7 @@ Fit a CR1220 coin cell in the expansion board so the RTC keeps time through powe
 - **Check the I2C voltage before connecting it.** Power the relay board from 5 V alone and measure SDA to GND. At about 3.3 V or less it is safe to connect. At about 5 V, its pull-ups would put 5 V on the XIAO, OLED and RTC: run the relay board's logic side from 3.3 V with the relays on their own 5 V (if the board has a separate input), or fit an I2C level shifter.
 - **The relays need a real 5 V.** The coils draw about 70–90 mA each and will not pull in reliably on 3.3 V or a sagging 5 V: the relay's LED lights but the relay doesn't click, on a different relay each time. Measure VCC at the relay board with a relay on; it should stay at 4.75 V or more. If it doesn't, feed the board from its own 5 V supply (1 A or more) with its GND tied to the XIAO's GND.
 - The A0, A1 and A2 address jumpers set the I2C address (all to GND = 0x20). If you change them, change `address:` under `xl9535:` to match. The boot log lists every I2C address found.
-- At first power-up, with the AC and fans disconnected, check that all four relays are off and that each one clicks for its own switch. If the relays are on at boot, the board is low-trigger: set `relay_active_low: "true"` under `substitutions:`.
+- At first power-up, with the AC and fans disconnected, check that both relays are off and that each one clicks for its own switch. If the relays are on at boot, the board is low-trigger: set `relay_active_low: "true"` under `substitutions:`.
 
 ### SHT30 (Outside air)
 
@@ -115,7 +114,7 @@ The AC (bias-resistor relay) always gets its minimum run time (120 s) and rest t
 
 Turn the **Power Switch** off for bench work (see Features): all control stops and every relay can be switched by hand. The bench tools are in **Device**:
 
-- **Relay Click Test** (Power Switch off) pulses the Heater (AC), External Fans, Spare 1 and Spare 2 relays in turn, 2 s each. Disconnect the AC, fans and anything on the spares first; the spares go back to how they were afterwards. The 2 s AC pulse is let through the rest guard.
+- **Relay Click Test** (Power Switch off) pulses the Heater (AC) relay, then the External Fans relay, 2 s each. Disconnect the AC and fans first. The 2 s AC pulse is let through the rest guard.
 - **Play All Alert Sounds** plays every buzzer pattern in turn, 1 s apart, even with Alert Sounds off.
 - **Show All Display Pages** shows each OLED page for 2 s.
 

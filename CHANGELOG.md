@@ -2,6 +2,14 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.18.0 — 2026-12-16
+
+### Changed
+- The relay board is now a **2-channel** XL9535 board (same I2C address 0x20, relay A0 = Heater (AC), A1 = External Fans). The Relay Click Test and the relay board watchdog work on the two relays.
+
+### Removed
+- **Spare 1** and **Spare 2**: the 2-channel board has no third and fourth relay. Delete the two old switches in Home Assistant.
+
 ## v2.17.0 — 2026-12-16
 
 ### Added
