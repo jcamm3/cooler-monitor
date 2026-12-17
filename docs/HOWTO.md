@@ -40,7 +40,7 @@ The top card shows the device's main readings in large tiles with short live cha
 
 **Is the AC really cooling?** **AC Discharge Temperature** is the air coming out of the AC, and **AC Temperature Drop** is how much colder that air is than the room, shown only while the AC runs. Note the drop your AC gives when it's working well; if it shrinks over time, clean the filter and check for ice before it gets bad enough to trip AC Not Cooling.
 
-**The OLED** cycles through 8 pages every 10 seconds (clock, what's running, target, the three temperatures, hysteresis, freeze margin). A short press of the board button wakes it and shows the next page. **OLED Display** turns it off.
+**The OLED** cycles through 8 pages every 10 seconds (clock, what's running, target, the Room, Fins and Outside temperatures, hysteresis, freeze margin). A short press of the board button wakes it and shows the next page. **OLED Display** turns it off.
 
 **Thermostat in Home Assistant.** Cool turns the Power Switch on, Off turns it off; the setpoint is Target Temperature. It shows Cooling (AC), Fan (outside-air fans), Idle or Off.
 

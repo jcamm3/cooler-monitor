@@ -2,6 +2,14 @@
 
 All notable changes to the Cooler Monitor. The version matches `project: version` in the YAML.
 
+## v2.18.1 — 2026-12-16
+
+### Fixed
+- The OLED's first page is titled **Cooler Monitor** (it said "Smart Cooler", left over from the original build).
+
+### Changed
+- README brought up to date: AC discharge monitoring, the SHT30 on the I2C bus, both alert limits in Settings, Diagnostics (Reset Reason, Log Level) and the OLED pages.
+
 ## v2.18.0 — 2026-12-16
 
 ### Changed

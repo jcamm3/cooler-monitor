@@ -2,7 +2,7 @@
 
 Controls the temperature in a cold storage room with a heater (an AC unit) and external fans. Two DS18B20 probes (room, fins) and an SHT30 temperature and humidity probe (outside air) drive the control logic, with freeze recovery, a manual deadband, an OLED status display, alert sounds and a status LED. Runs on a Seeed Studio XIAO ESP32-C6 on the Expansion Board Base for XIAO.
 
-**Version 2.18.0** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
+**Version 2.18.1** · [Changelog](CHANGELOG.md) · Requires ESPHome 2026.9 or newer · In development: runs on one Home Assistant until it moves to its permanent one.
 
 ![Web page](docs/web-ui.png)
 
@@ -12,6 +12,7 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 
 - **3× DS18B20** Dallas 1-Wire digital temperature sensors (Room, Fins, AC Discharge)
 - **SHT30** temperature and humidity probe for the outside air (Outside Temperature and **Outside Humidity**)
+- **AC Discharge Temperature** and **AC Temperature Drop** (room minus discharge while the AC runs), to show whether the AC is really cooling (monitoring only; see [AC discharge monitoring](#ac-discharge-monitoring))
 - **SSD1306 OLED** 128×64 display with 8 rotating status pages
 - **SNTP** time sync (America/New_York), kept in the expansion board's **PCF8563 RTC** so the clock and logic have the time without Wi-Fi
 - **Built-in web interface** (v3) with grouped, sortable controls
@@ -29,7 +30,8 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 - **Alert sounds** on the expansion board's buzzer: each alert, freeze recovery starting, a temperature probe with no reading for 30 s; **Alert Sounds** switch to mute, **Test Alert Sound** button
 - **Board button**: short press wakes the display and shows the next page; hold 3 s to toggle the Power Switch
 - **Relay board watchdog** — every 5 s the relay board is read back. If it stops answering for 15 s, **Relay Fault** turns on, the buzzer sounds and Currently Running shows **Relay Fault** (the relays stay where they were last set until it answers). If the board resets after a power blip, both relays are put back as they should be.
-- **Probe-fault fail-safe** — if the Room or Fins probe has no reading for 30 s, the heater and fans are held off and Currently Running shows **Sensor Fault**. A single missed reading is ignored, and the DS18B20's 85 °C power-on glitch value is discarded.
+- **Probe-fault fail-safe** — if the Room or Fins probe has no reading for 30 s, the heater and fans are held off and Currently Running shows **Sensor Fault**. A single missed reading is ignored, and the DS18B20's 85 °C power-on glitch value is discarded. With no Outside reading (SHT30 not answering for 15 s), the fans don't start and the AC does the cooling.
+- **Diagnostics**: Reset Reason (why the board last restarted), AC Rest Remaining, and a **Log Level** select to change how much the log shows while the device runs (shared from esphome-common)
 - **Encrypted OTA updates** and a password-protected web UI
 
 ## Hardware
@@ -47,10 +49,10 @@ Controls the temperature in a cold storage room with a heater (an AC unit) and e
 
 | Signal | XIAO pin | GPIO | Where on the expansion board |
 |---|---|---|---|
-| 1-Wire Bus (DS18B20) | D0 | GPIO0 | Grove A0/D0 port |
+| 1-Wire Bus (DS18B20: Room, Fins, AC Discharge) | D0 | GPIO0 | Grove A0/D0 port |
 | User button | D1 | GPIO1 | on board |
 | Buzzer | D3 (A3) | GPIO21 | on board |
-| I2C SDA / SCL (OLED, RTC, relay board) | D4 / D5 | GPIO22 / GPIO23 | on board; relay board on a Grove IIC port's SDA-4 / SCL-5 pins |
+| I2C SDA / SCL (OLED, RTC, relay board, SHT30) | D4 / D5 | GPIO22 / GPIO23 | on board; relay board and SHT30 on the Grove IIC ports' SDA-4 / SCL-5 pins |
 | Status LED | — | GPIO15 | on the XIAO |
 
 Fit a CR1220 coin cell in the expansion board so the RTC keeps time through power cuts.
@@ -91,7 +93,7 @@ These are the colours on our probes; other makers differ, so check yours. Keep t
 
    **Upgrading from the ESP32-C3 build (1.x):** the XIAO is a new board, so flash it over USB and adopt it in Home Assistant as a new device. Its entities come back with the same names; remove the old Cooler Monitor device, which stays unavailable.
 4. Open `http://<device-ip>` (digest login with `web_user` / `web_pass`) or adopt the device in Home Assistant. If Wi-Fi fails, the device starts a fallback hotspot named **Cooler Fallback Hotspot**.
-5. Update the DS18B20 addresses in `cooler-monitor.yaml` to match your sensors (see **Sensor Addresses**).
+5. Update the DS18B20 addresses in `cooler-monitor.yaml` to match your sensors (see **Sensor Addresses**). The boot log lists every probe found on the 1-Wire bus. The SHT30 needs no setting.
 
 ## Control Logic
 
@@ -127,6 +129,8 @@ Turn the **Power Switch** off for bench work (see Features): all control stops a
 | Target Temperature | 34 °F | 34 – 121 °F |
 | Hysteresis Range | 0.5 °F | 0 – 2 °F |
 | Freeze Recovery Margin | 4 °F | 0 – 4 °F (added to 32 °F) |
+| Too Warm Margin | 5 °F | 2 – 20 °F (Room Too Warm above target + this) |
+| Too Cold Limit | 32 °F | 25 – 40 °F (Room Too Cold below this) |
 
 ## OLED Display Pages
 
@@ -134,8 +138,8 @@ The display cycles through 8 pages every 10 seconds:
 
 | Page | Content |
 |---|---|
-| 1 | Clock + Room Temp + Target Temp |
-| 2 | Currently Running (PROBE FAULT / MANUAL DB / FREEZE / AC / FANS / DEADBAND / OFF) |
+| 1 | "Cooler Monitor", clock, Room and Target temperature |
+| 2 | Currently Running (RELAY FAULT / PROBE FAULT / MANUAL DB / FREEZE / AC / FANS / DEADBAND / OFF) |
 | 3 | Target Temperature |
 | 4 | Room Temperature |
 | 5 | Fins Temperature |
@@ -153,6 +157,8 @@ The two 10Ω 5W ceramic cement resistors are wired in parallel (5Ω combined) an
 - Each resistor: 10Ω, 0.5A, 2.5W
 - Combined (parallel): 5Ω, 1A, 5W
 - Both resistors operate well within their 5W rating
+
+## AC discharge monitoring
 
 **AC Discharge Temperature** (monitoring only) comes from a DS18B20 clipped in the cold air leaving the AC, a few inches from its grille and out of direct contact with the fins. **AC Temperature Drop** is Room minus AC Discharge while the AC runs (blank while it rests). A healthy AC holds a steady drop; one that shrinks over the weeks is losing capacity (dirty filter, ice building, low refrigerant). Once you know your AC's normal drop, it can become a "weak cooling" alert.
 

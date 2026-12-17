@@ -2,7 +2,7 @@
 #  Project:           Cooler Monitor
 #  Device/Board:      ESP32-C6 (Seeed Studio XIAO ESP32-C6) on the
 #                     Seeed Studio Expansion Board Base for XIAO
-#  Version:           2.14.1
+#  Version:           2.18.1
 #  Author:            John Camm
 #  Last Updated:      2026-12-13
 #**************************************************************
@@ -71,7 +71,7 @@ esphome:
   comment: "ui:cold Cooler controller"
   project:
     name: "jcamm3.cooler-monitor"
-    version: "2.18.0"
+    version: "2.18.1"
   platformio_options:
     board_upload.maximum_size: 4194304
   on_boot:
@@ -1059,8 +1059,8 @@ display:
       - id: page1 
         lambda: |-
           // it.printf(X, Y,.. (X (Row) and Y (Column)) 
-          // Print "Smart Cooler" in top center.
-          it.printf(it.get_width() / 2, 8, id(roboto_medium), TextAlign::TOP_CENTER, "Smart Cooler");
+          // Print "Cooler Monitor" in top center.
+          it.printf(it.get_width() / 2, 8, id(roboto_medium), TextAlign::TOP_CENTER, "Cooler Monitor");
           // Print time in HH:MM format
           it.strftime(0, 60, id(bebasneue_large), TextAlign::BASELINE_LEFT, "%H:%M", id(sntp_time).now());
           // Print ROOM temperature
